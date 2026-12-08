@@ -264,7 +264,7 @@
       <li><strong>Simpan jadi catatan.</strong> Setelah berhenti, isi judul, jenis, tempat, dan isi catatan lalu tekan <em>Simpan catatan</em>. Rekaman suara ikut tersimpan.</li>
       <li><strong>Ubah jadi laporan.</strong> Buka tab Laporan, pilih periode, tekan <em>Buat laporan</em>. Laporan bisa dicetak atau disimpan sebagai PDF.</li>
     </ol>
-    <p class="set-desc">Semua rekaman dan catatan disimpan di HP/laptop ini saja, tidak dikirim ke internet. Agar tidak hilang, unduh rekaman penting lewat tombol <em>Unduh rekaman</em> di tiap catatan.</p>
+    <p class="set-desc">Semua rekaman dan catatan disimpan di HP/laptop ini saja, tidak dikirim ke internet. Agar tidak hilang bila HP rusak atau berganti, buka <strong>⚙️ Pengaturan → Cadangan ke satu berkas</strong> lalu tekan <em>Cadangkan semua catatan &amp; rekaman</em>.</p>
   </div>
 </dialog>
 
@@ -311,6 +311,19 @@
     <section class="set-section">
       <h3>Penyimpanan</h3>
       <p class="set-desc">Rekaman dan catatan disimpan di perangkat ini. Sinkron hanya menyalin salinan terenkripsi agar bisa dibuka di perangkat Anda yang lain.</p>
+    </section>
+
+    <section class="set-section">
+      <h3>Cadangan ke satu berkas</h3>
+      <p class="set-desc">Simpan semua catatan beserta rekamannya menjadi satu berkas. Taruh berkas itu di Google Drive, kirim ke diri sendiri lewat WhatsApp, atau simpan di kartu memori. Bila HP hilang atau berganti, catatan bisa dipulihkan dari berkas itu.</p>
+      <p class="set-desc"><strong id="infoCadangan">Menghitung isi…</strong></p>
+      <button type="button" class="btn btn-primary btn-block" id="btnCadangkan">💾 Cadangkan semua catatan &amp; rekaman</button>
+      <p class="set-desc set-note">Sudah punya berkas cadangan? Pulihkan di HP ini:</p>
+      <label class="field">
+        <span>Berkas cadangan (.json)</span>
+        <input id="fPulihkan" type="file" accept=".json,application/json">
+      </label>
+      <p class="form-err" id="errCadangan" role="alert"></p>
     </section>
 
     <section class="set-section">

@@ -78,5 +78,8 @@ Langkah singkat untuk mencoba fitur utama: merekam, menandai lokasi, mengirim ke
 
 ## Tips cadangan
 
-- Buka **⚙️ Pengaturan** → **Sinkron antar HP** untuk membuat **Kode Sinkron**. Simpan kode itu; dengan kode tersebut catatan dan rekaman bisa dibuka di HP lain.
-- Unduh rekaman penting lewat tombol **⬇️ Unduh rekaman** di tiap catatan agar ada salinan di berkas HP.
+- Buka **⚙️ Pengaturan** → **Cadangan ke satu berkas**, lalu tekan **💾 Cadangkan semua catatan & rekaman**. Semua catatan beserta rekaman suaranya disimpan menjadi satu berkas `cadangan-rekaman-<tanggal>.json`.
+- Simpan berkas itu di luar HP: Google Drive, kartu memori, atau kirim ke diri sendiri lewat WhatsApp/email. Satu berkas itu cukup untuk memulihkan semuanya bila HP hilang atau berganti.
+- Di HP baru: pasang aplikasi, buka **⚙️ Pengaturan** → **Cadangan ke satu berkas**, pilih berkas cadangan tadi pada kolom **Berkas cadangan (.json)**, lalu setujui. Catatan lama di HP baru tidak dihapus — keduanya digabung.
+- Bila memakai beberapa HP, **Sinkron antar HP** dengan **Kode Sinkron** tetap berguna untuk pembaruan harian. Cadangan satu berkas dipakai sebagai salinan aman jangka panjang.
+- Unduh rekaman penting lewat tombol **⬇️ Unduh rekaman** di tiap catatan bila ingin berkas audionya terpisah.

@@ -11,7 +11,7 @@ const JENIS = ['Rapat', 'Kantor', 'Warga', 'Pribadi', 'Lainnya'];
 const DB_NAMA = 'rekaman-notes';
 const DB_VERSI = 1;
 const TOKO = 'rekaman';
-const VERSI_APLIKASI = '1.4.1';   // ditampilkan di halaman Pengaturan
+const VERSI_APLIKASI = '1.5.0';   // ditampilkan di halaman Pengaturan
 
 const $ = (s, akar = document) => akar.querySelector(s);
 const $$ = (s, akar = document) => Array.from(akar.querySelectorAll(s));
@@ -1455,7 +1455,15 @@ $('#btnUnduhHtml').addEventListener('click', unduhHTML);
 
 $('#btnBantuan').addEventListener('click', () => bukaDialog($('#dlgBantuan')));
 $('#btnTutupBantuan').addEventListener('click', () => tutupDialog($('#dlgBantuan')));
-$('#btnSetelan').addEventListener('click', () => bukaDialog($('#dlgSetelan')));
+$('#btnSetelan').addEventListener('click', () => {
+  perbaruiInfoCadangan();
+  bukaDialog($('#dlgSetelan'));
+});
+$('#btnCadangkan').addEventListener('click', cadangkanSemua);
+$('#fPulihkan').addEventListener('change', (ev) => {
+  const berkas = ev.target.files && ev.target.files[0];
+  pulihkanCadangan(berkas);
+});
 $('#btnTutupSetelan').addEventListener('click', () => tutupDialog($('#dlgSetelan')));
 $('#btnBuatKode').addEventListener('click', buatKodeSinkronBaru);
 $('#btnHubungkan').addEventListener('click', hubungkanSinkron);
@@ -1716,6 +1724,184 @@ async function sinkronkan(opsi) {
     return { ok: false, alasan: 'galat' };
   } finally {
     sedangSinkron = false;
+  }
+}
+
+/* ---------------- Cadangan semua catatan ke satu berkas ---------------- */
+
+/* Seluruh catatan (termasuk yang sudah dihapus, agar pemulihan tidak
+   memunculkannya kembali) disusun jadi satu berkas .json. Rekaman suara
+   ikut di dalamnya dalam bentuk teks base64. */
+async function susunCadangan() {
+  const daftar = await ambilSemua();
+  const catatan = [];
+  let byteAudio = 0;
+  let jumlahRekaman = 0;
+  for (const item of daftar) {
+    const salinan = keCatatanJauh(item);
+    const berkas = blobAudio(item);
+    if (berkas) {
+      const isi = await berkas.arrayBuffer();
+      salinan.audioB64 = b64(isi);
+      salinan.audioMime = berkas.type || item.mime || 'audio/webm';
+      salinan.audioByte = berkas.size;
+      byteAudio += berkas.size;
+      jumlahRekaman++;
+    }
+    catatan.push(salinan);
+  }
+  return {
+    aplikasi: 'rekaman-laporan',
+    jenisBerkas: 'cadangan',
+    format: 1,
+    versiAplikasi: VERSI_APLIKASI,
+    dibuat: new Date().toISOString(),
+    jumlah: {
+      catatan: catatan.filter((x) => !x.dihapus).length,
+      rekaman: jumlahRekaman,
+      byteAudio
+    },
+    catatan
+  };
+}
+
+function namaBerkasCadangan() {
+  return `cadangan-rekaman-${hariIniISO()}.json`;
+}
+
+async function perbaruiInfoCadangan() {
+  const info = $('#infoCadangan');
+  if (!info) return;
+  const daftar = aktif();
+  const jumlahRekaman = daftar.filter((x) => blobAudio(x)).length;
+  let byte = 0;
+  daftar.forEach((x) => {
+    const isi = blobAudio(x);
+    if (isi) byte += isi.size;
+  });
+  const ukuran = byte ? `± ${Math.max(1, Math.round(byte / 1024))} KB` : 'tanpa rekaman suara';
+  info.textContent = daftar.length
+    ? `${daftar.length} catatan · ${jumlahRekaman} rekaman · ${ukuran}`
+    : 'Belum ada catatan untuk dicadangkan.';
+}
+
+async function cadangkanSemua() {
+  const err = $('#errCadangan');
+  err.textContent = '';
+  const tombol = $('#btnCadangkan');
+  const labelAsli = tombol.textContent;
+  tombol.disabled = true;
+  tombol.textContent = 'Menyiapkan berkas…';
+  try {
+    const isi = await susunCadangan();
+    if (!isi.jumlah.catatan) {
+      err.textContent = 'Belum ada catatan yang bisa dicadangkan.';
+      return;
+    }
+    const teks = JSON.stringify(isi);
+    const blob = new Blob([teks], { type: 'application/json' });
+    const nama = namaBerkasCadangan();
+
+    /* Di HP, menu bagikan lebih aman: berkas bisa disimpan ke File/Drive. */
+    let berkas = null;
+    try { berkas = new File([blob], nama, { type: 'application/json' }); } catch (e) { berkas = null; }
+    if (berkas && navigator.canShare && navigator.canShare({ files: [berkas] })) {
+      try {
+        await navigator.share({ files: [berkas], title: 'Cadangan Rekaman & Laporan' });
+        toast('Pilih “Simpan ke File” atau Drive untuk menyimpan cadangannya.');
+        return;
+      } catch (e) {
+        if (e && e.name === 'AbortError') return;
+      }
+    }
+
+    const alamat = URL.createObjectURL(blob);
+    const tautan = document.createElement('a');
+    tautan.href = alamat;
+    tautan.download = nama;
+    document.body.appendChild(tautan);
+    tautan.click();
+    tautan.remove();
+    setTimeout(() => URL.revokeObjectURL(alamat), 8000);
+    const mb = Math.max(1, Math.round(teks.length / 1024 / 1024 * 10) / 10);
+    toast(`Cadangan ${isi.jumlah.catatan} catatan diunduh (${mb} MB). Simpan berkasnya di tempat aman.`);
+  } catch (e) {
+    console.error('cadangan', e);
+    err.textContent = 'Cadangan gagal dibuat. Coba lagi, atau kurangi rekaman yang sangat panjang.';
+  } finally {
+    tombol.disabled = false;
+    tombol.textContent = labelAsli;
+  }
+}
+
+async function pulihkanCadangan(berkas) {
+  const err = $('#errCadangan');
+  err.textContent = '';
+  if (!berkas) return;
+  let data = null;
+  try {
+    data = JSON.parse(await berkas.text());
+  } catch (e) {
+    err.textContent = 'Berkas ini tidak bisa dibaca. Pastikan memilih berkas cadangan .json dari aplikasi ini.';
+    return;
+  }
+  if (!data || data.jenisBerkas !== 'cadangan' || !Array.isArray(data.catatan)) {
+    err.textContent = 'Berkas ini bukan berkas cadangan Rekaman & Laporan.';
+    return;
+  }
+
+  const daftarIsi = data.catatan.filter((r) => r && r.id);
+  const jumlahRekaman = daftarIsi.filter((r) => r.audioB64).length;
+  const kapan = data.dibuat
+    ? new Date(data.dibuat).toLocaleString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })
+    : 'tanggal tidak diketahui';
+  const ya = confirm(`Pulihkan cadangan dari ${kapan}?\n\nIsinya ${daftarIsi.filter((r) => !r.dihapus).length} catatan dan ${jumlahRekaman} rekaman. Catatan yang sudah ada di HP ini akan digabung, bukan dihapus.`);
+  if (!ya) { $('#fPulihkan').value = ''; return; }
+
+  const tombolInfo = $('#infoCadangan');
+  const infoAsli = tombolInfo.textContent;
+  tombolInfo.textContent = 'Memulihkan…';
+  let baru = 0;
+  let diperbarui = 0;
+  let dilewati = 0;
+  try {
+    const lokal = new Map(semua.map((r) => [r.id, r]));
+    for (const r of daftarIsi) {
+      const salinan = {};
+      ['id', 'judul', 'jenis', 'tanggal', 'tempat', 'catatan', 'durasi', 'mime',
+        'dibuat', 'diubah', 'dihapus', 'lokasi'].forEach((k) => {
+        if (r[k] !== undefined) salinan[k] = r[k];
+      });
+      if (r.audioB64) {
+        try {
+          salinan.audio = new Blob([unb64(r.audioB64)], { type: r.audioMime || 'audio/webm' });
+          salinan.mime = salinan.audio.type;
+        } catch (e) { salinan.audio = null; }
+      }
+      const ada = lokal.get(salinan.id);
+      if (ada) {
+        const waktuAda = ada.dihapus || ada.diubah || '';
+        const waktuBaru = salinan.dihapus || salinan.diubah || '';
+        if (waktuBaru <= waktuAda) { dilewati++; continue; }
+        if (!salinan.audio && ada.audio) salinan.audio = ada.audio;
+        if (ada.audioServer) salinan.audioServer = ada.audioServer;
+        diperbarui++;
+      } else {
+        baru++;
+      }
+      await tulisItem(salinan);
+    }
+    await muatData();
+    renderChips();
+    await perbaruiInfoCadangan();
+    jadwalSinkron(800);
+    toast(`Pemulihan selesai: ${baru} catatan baru, ${diperbarui} diperbarui${dilewati ? `, ${dilewati} sudah ada` : ''}.`);
+  } catch (e) {
+    console.error('pulihkan', e);
+    tombolInfo.textContent = infoAsli;
+    err.textContent = 'Pemulihan terhenti karena galat. Sebagian catatan mungkin sudah masuk — coba lagi.';
+  } finally {
+    $('#fPulihkan').value = '';
   }
 }
 
