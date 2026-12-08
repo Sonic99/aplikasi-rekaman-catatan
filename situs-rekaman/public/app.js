@@ -90,6 +90,49 @@ function toast(teks) {
   jamToast = setTimeout(() => { t.hidden = true; }, 3200);
 }
 
+/* ---------------- Khusus iPhone / Safari ---------------- */
+function perangkatIOS() {
+  const ua = navigator.userAgent || '';
+  const ipad = /Macintosh/.test(ua) && (navigator.maxTouchPoints || 0) > 1;
+  return /iP(hone|ad|od)/.test(ua) || ipad;
+}
+
+/* Aplikasi yang dibuka dari ikon Home Screen berjalan tanpa antarmuka Safari. */
+function modeMandiri() {
+  try {
+    return navigator.standalone === true
+      || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+  } catch (e) { return false; }
+}
+
+/* Safari lama belum punya <dialog>.showModal(); sediakan jalan mundur. */
+function bukaDialog(el) {
+  if (!el) return;
+  if (typeof el.showModal === 'function') { el.showModal(); return; }
+  el.setAttribute('open', '');
+  el.classList.add('dialog-terbuka');
+  document.body.style.overflow = 'hidden';
+}
+
+function tutupDialog(el) {
+  if (!el) return;
+  if (typeof el.close === 'function' && el.open) { el.close(); return; }
+  el.removeAttribute('open');
+  el.classList.remove('dialog-terbuka');
+  document.body.style.overflow = '';
+}
+
+/* Di sebagian versi Safari, audio dari IndexedDB kembali sebagai ArrayBuffer. */
+function blobAudio(item) {
+  const isi = item && item.audio;
+  if (!isi) return null;
+  if (typeof Blob !== 'undefined' && isi instanceof Blob) return isi;
+  if (isi instanceof ArrayBuffer || ArrayBuffer.isView(isi)) {
+    return new Blob([isi], { type: item.mime || 'audio/mp4' });
+  }
+  return null;
+}
+
 /* ---------------- Penyimpanan ---------------- */
 function bukaDB() {
   return new Promise((selesai, gagal) => {
@@ -301,6 +344,7 @@ function gambarGelombang() {
 function mulaiAnalisis(stream) {
   try {
     konteksAudio = new (window.AudioContext || window.webkitAudioContext)();
+    if (konteksAudio.state === 'suspended') konteksAudio.resume().catch(() => {});
     sumber = konteksAudio.createMediaStreamSource(stream);
     penganalisis = konteksAudio.createAnalyser();
     penganalisis.fftSize = 256;
@@ -334,7 +378,7 @@ async function mulaiRekam() {
     return;
   }
 
-  const pilihan = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus']
+  const pilihan = ['audio/webm;codecs=opus', 'audio/mp4;codecs=mp4a.40.2', 'audio/mp4', 'audio/webm', 'audio/ogg;codecs=opus']
     .find((m) => { try { return MediaRecorder.isTypeSupported(m); } catch (e) { return false; } });
 
   try {
@@ -581,8 +625,9 @@ function bukaDetail(id) {
   $('#errDetail').textContent = '';
 
   if (urlDetail) { URL.revokeObjectURL(urlDetail); urlDetail = null; }
-  if (item.audio) {
-    urlDetail = URL.createObjectURL(item.audio);
+  const isiAudio = blobAudio(item);
+  if (isiAudio) {
+    urlDetail = URL.createObjectURL(isiAudio);
     $('#audioDetail').src = urlDetail;
     $('#kotakAudioDetail').hidden = false;
     $('#kotakAudioLain').hidden = true;
@@ -595,7 +640,7 @@ function bukaDetail(id) {
       ? 'Rekaman suara catatan ini tersimpan di perangkat lain. Ambil salinannya agar bisa diputar di sini.'
       : '';
   }
-  if (!$('#dlgDetail').open) $('#dlgDetail').showModal();
+  if (!$('#dlgDetail').open) bukaDialog($('#dlgDetail'));
 }
 
 async function simpanDetail(ev) {
@@ -621,7 +666,7 @@ function tutupDetail() {
   $('#audioDetail').pause?.();
   if (urlDetail) { URL.revokeObjectURL(urlDetail); urlDetail = null; }
   idDetail = null;
-  if ($('#dlgDetail').open) $('#dlgDetail').close();
+  if ($('#dlgDetail').open) tutupDialog($('#dlgDetail'));
 }
 
 async function hapusCatatan(id) {
@@ -637,17 +682,35 @@ async function hapusCatatan(id) {
   toast('Catatan dihapus.');
 }
 
-function unduhAudio() {
+async function unduhAudio() {
   const item = semua.find((x) => x.id === idDetail);
-  if (!item || !item.audio) return;
+  const isi = blobAudio(item);
+  if (!item || !isi) return;
+  const nama = `${slug(item.judul)}-${item.tanggal || 'rekaman'}.${ekstensiAudio(item.mime || isi.type)}`;
+
+  /* iPhone tidak mengunduh lewat tautan biasa; pakai menu bagikan supaya
+     rekaman bisa disimpan ke aplikasi File. */
+  try {
+    const berkas = new File([isi], nama, { type: isi.type || 'audio/mp4' });
+    if (navigator.canShare && navigator.canShare({ files: [berkas] })) {
+      await navigator.share({ files: [berkas], title: item.judul || 'Rekaman' });
+      toast('Pilih “Simpan ke File” untuk menyimpan rekaman.');
+      return;
+    }
+  } catch (e) {
+    if (e && e.name === 'AbortError') return;
+  }
+
   const tautan = document.createElement('a');
-  tautan.href = URL.createObjectURL(item.audio);
-  tautan.download = `${slug(item.judul)}-${item.tanggal || 'rekaman'}.${ekstensiAudio(item.mime || item.audio.type)}`;
+  tautan.href = URL.createObjectURL(isi);
+  tautan.download = nama;
   document.body.appendChild(tautan);
   tautan.click();
   tautan.remove();
   setTimeout(() => URL.revokeObjectURL(tautan.href), 4000);
-  toast('Rekaman diunduh ke folder unduhan.');
+  toast(perangkatIOS()
+    ? 'Rekaman dibuka di tab baru. Tekan tombol bagikan lalu “Simpan ke File”.'
+    : 'Rekaman diunduh ke folder unduhan.');
 }
 
 /* ---------------- Laporan ---------------- */
@@ -742,7 +805,7 @@ function kertasHTML(daftar, meta) {
     <h4 class="lap-h3">Daftar catatan</h4>
     <table class="lap-tabel">
       <thead>
-        <tr><th style="width:26px">No</th><th style="width:74px">Tanggal</th><th>Judul</th><th style="width:60px">Jenis</th><th style="width:96px">Tempat</th><th style="width:46px">Durasi</th><th>Ringkasan</th></tr>
+        <tr><th style="width:3%">No</th><th style="width:9%">Tanggal</th><th style="width:20%">Judul</th><th style="width:8%">Jenis</th><th style="width:12%">Tempat</th><th style="width:7%">Durasi</th><th style="width:41%">Ringkasan</th></tr>
       </thead>
       <tbody>${baris}</tbody>
     </table>
@@ -885,16 +948,28 @@ function paginasiLembar(lapisan, kakiKiri) {
 
 function cetakLaporan() {
   if (!htmlLaporan) { toast('Buat laporan dulu.'); return; }
+  const ios = perangkatIOS();
+
+  /* Aplikasi yang dibuka dari ikon Home Screen di iPhone tidak bisa
+     memunculkan jendela cetak; laporan dibuka di tab Safari sebagai gantinya. */
+  if (ios && modeMandiri()) {
+    toast('Cetak dari ikon Home Screen belum didukung. Laporan dibuka di tab baru — tekan Bagikan → Cetak.');
+    unduhHTML({ buka: true });
+    return;
+  }
+
   const lapisan = $('#lapisanCetak');
   lapisan.innerHTML = htmlLaporan;
+  document.documentElement.classList.toggle('cetak-ios', ios);
   const judulKaki = ($('#lapJudul').value.trim() || 'Laporan').slice(0, 60);
   paginasiLembar(lapisan, `Rekaman & Laporan · ${judulKaki} · dicetak ${tanggalIndo(hariIniISO(), true)}`);
   const bereskan = () => { lapisan.innerHTML = ''; window.removeEventListener('afterprint', bereskan); };
   window.addEventListener('afterprint', bereskan);
+  setTimeout(bereskan, 120000);
   setTimeout(() => window.print(), 120);
 }
 
-function unduhHTML() {
+function unduhHTML(opsi) {
   if (!htmlLaporan) { toast('Buat laporan dulu.'); return; }
   const gaya = `
     body{font-family:-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:#eef2f8;margin:0;padding:24px;color:#26324a}
@@ -923,13 +998,20 @@ function unduhHTML() {
     @media print{body{background:#fff;padding:0}.kertas{box-shadow:none;padding:0}}
   `;
   const dokumen = `<!doctype html><html lang="id"><head><meta charset="utf-8"><title>${esc($('#lapJudul').value.trim() || 'Laporan')}</title><style>${gaya}</style></head><body>${htmlLaporan}</body></html>`;
+  const alamat = URL.createObjectURL(new Blob([dokumen], { type: 'text/html;charset=utf-8' }));
+  if (opsi && opsi.buka === true) {
+    const jendela = window.open(alamat, '_blank');
+    setTimeout(() => URL.revokeObjectURL(alamat), 60000);
+    if (!jendela) toast('Laporan tidak bisa dibuka otomatis. Pakai tombol “Unduh laporan (.html)” lalu cetak dari situ.');
+    return;
+  }
   const tautan = document.createElement('a');
-  tautan.href = URL.createObjectURL(new Blob([dokumen], { type: 'text/html;charset=utf-8' }));
+  tautan.href = alamat;
   tautan.download = `laporan-${slug($('#lapJudul').value.trim() || 'catatan')}-${$('#lapDari').value || ''}.html`;
   document.body.appendChild(tautan);
   tautan.click();
   tautan.remove();
-  setTimeout(() => URL.revokeObjectURL(tautan.href), 4000);
+  setTimeout(() => URL.revokeObjectURL(alamat), 4000);
   toast('Laporan diunduh. Bisa dibuka di browser lalu dicetak.');
 }
 
@@ -968,6 +1050,11 @@ async function mulai() {
   } catch (e) {
     toast('Penyimpanan browser tidak bisa dibuka. Rekaman mungkin tidak tersimpan.');
   }
+
+  /* Minta izin penyimpanan permanen supaya Safari tidak menghapus catatan. */
+  try {
+    if (navigator.storage && navigator.storage.persist) await navigator.storage.persist();
+  } catch (e) { /* diabaikan */ }
   await muatData();
   renderChips();
   muatSinkronLokal();
@@ -1036,10 +1123,10 @@ $('#btnBuatLaporan').addEventListener('click', buatLaporan);
 $('#btnCetak').addEventListener('click', cetakLaporan);
 $('#btnUnduhHtml').addEventListener('click', unduhHTML);
 
-$('#btnBantuan').addEventListener('click', () => $('#dlgBantuan').showModal());
-$('#btnTutupBantuan').addEventListener('click', () => $('#dlgBantuan').close());
-$('#btnSetelan').addEventListener('click', () => $('#dlgSetelan').showModal());
-$('#btnTutupSetelan').addEventListener('click', () => $('#dlgSetelan').close());
+$('#btnBantuan').addEventListener('click', () => bukaDialog($('#dlgBantuan')));
+$('#btnTutupBantuan').addEventListener('click', () => tutupDialog($('#dlgBantuan')));
+$('#btnSetelan').addEventListener('click', () => bukaDialog($('#dlgSetelan')));
+$('#btnTutupSetelan').addEventListener('click', () => tutupDialog($('#dlgSetelan')));
 $('#btnBuatKode').addEventListener('click', buatKodeSinkronBaru);
 $('#btnHubungkan').addEventListener('click', hubungkanSinkron);
 $('#btnLihatKode').addEventListener('click', () => {
@@ -1156,7 +1243,9 @@ async function panggilApi(jalur, isi) {
 }
 
 async function unggahAudio(id, kunci, item) {
-  const data = await item.audio.arrayBuffer();
+  const berkas = blobAudio(item);
+  if (!berkas) throw new Error('audio kosong');
+  const data = await berkas.arrayBuffer();
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, kunci, data);
   const gabung = new Uint8Array(12 + ct.byteLength);
@@ -1256,7 +1345,10 @@ async function sinkronkan(opsi) {
     if (berubah) await muatData();
 
     // Rekaman yang belum ada di server diunggah (terenkripsi).
-    const perlu = semua.filter((r) => r.audio && !r.audioServer && r.audio.size <= MAKS_AUDIO);
+    const perlu = semua.filter((r) => {
+    const berkas = blobAudio(r);
+    return berkas && !r.audioServer && berkas.size <= MAKS_AUDIO;
+  });
     let nomor = 0;
     for (const r of perlu) {
       nomor++;

@@ -26,6 +26,9 @@ body{
     var(--bg);
   color:var(--ink);
   -webkit-font-smoothing:antialiased;
+  -webkit-text-size-adjust:100%;
+  text-size-adjust:100%;
+  min-height:100vh;
   min-height:100dvh;
 }
 img{display:block}
@@ -287,7 +290,18 @@ table.lap-tabel tbody tr:nth-child(even) td{background:#fafcff}
 
 /* ---------- Dialog ---------- */
 dialog{border:none;padding:0;color:inherit;background:transparent}
-dialog::backdrop{background:rgba(7,19,38,.55);backdrop-filter:blur(3px)}
+dialog::backdrop{background:rgba(7,19,38,.55);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
+/* Safari lama belum mendukung <dialog> sebagai jendela melayang */
+dialog.dialog-terbuka[open]{
+  position:fixed;top:0;left:0;right:0;bottom:0;inset:0;z-index:100;
+  display:flex;align-items:flex-end;justify-content:center;
+  width:100%;max-width:none;max-height:100%;margin:0;
+  background:rgba(7,19,38,.55);overflow:auto;
+}
+dialog.dialog-terbuka[open] > *{
+  width:min(560px,100%);max-height:92vh;overflow:auto;
+  background:var(--card);border-radius:22px 22px 0 0;
+}
 dialog.sheet{
   width:min(560px,calc(100vw - 24px));
   max-height:calc(100dvh - 48px);
@@ -322,7 +336,7 @@ dialog.sheet{
   position:fixed;left:-20000px;top:0;width:182mm;
   visibility:hidden;pointer-events:none;
 }
-#lapisanCetak .lembar{height:266.5mm;display:flex;flex-direction:column}
+#lapisanCetak .lembar{height:266.5mm;display:flex;flex-direction:column;overflow:hidden}
 #lapisanCetak .lembar-isi{flex:1 1 auto;overflow:hidden;font-size:11px;line-height:1.55}
 #lapisanCetak .lembar-kaki{
   display:flex;align-items:baseline;justify-content:space-between;gap:12px;
@@ -332,7 +346,7 @@ dialog.sheet{
 #lapisanCetak .lembar-kaki span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #lapisanCetak .lembar-kaki span:last-child{flex:0 0 auto;font-weight:700;color:var(--navy)}
 #lapisanCetak .lap-judul{font-size:14px}
-#lapisanCetak table.lap-tabel{display:table;width:100%;border-collapse:collapse;font-size:9.8px}
+#lapisanCetak table.lap-tabel{display:table;width:100%;table-layout:fixed;border-collapse:collapse;font-size:9.8px}
 #lapisanCetak table.lap-tabel thead{display:table-header-group}
 #lapisanCetak table.lap-tabel tbody{display:table-row-group}
 #lapisanCetak table.lap-tabel tr{display:table-row;border:none;padding:0;background:transparent}
@@ -353,7 +367,7 @@ dialog.sheet{
 
 @media print{
   @page{size:A4;margin:15mm 14mm}
-  body{background:#fff !important}
+  body{background:#fff !important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
   body > *{display:none !important}
   #lapisanCetak{
     display:block !important;position:static;left:auto;top:auto;
@@ -361,6 +375,24 @@ dialog.sheet{
   }
   #lapisanCetak .lembar{break-after:page;page-break-after:always}
   #lapisanCetak .lembar:last-child{break-after:auto;page-break-after:auto}
+  #lapisanCetak .lembar-isi,
+  #lapisanCetak table.lap-tabel th,
+  #lapisanCetak .lap-ringkas div,
+  #lapisanCetak .lap-kop{
+    -webkit-print-color-adjust:exact;print-color-adjust:exact;
+  }
+}
+
+/* Safari/iOS tidak memakai ukuran halaman dari @page (ukuran kertas diambil
+   dari dialog cetak) dan tepi cetaknya tidak bisa diatur pasti. Karena itu di
+   iPhone lembar dibuat sedikit lebih kecil agar tidak terpotong atau bergeser
+   ke halaman berikutnya. Nilainya dipakai saat menyusun halaman (cetak-ios). */
+html.cetak-ios #lapisanCetak{width:178mm}
+html.cetak-ios #lapisanCetak .lembar{height:252mm}
+@media print{
+  @supports (-webkit-touch-callout:none){
+    @page{size:A4;margin:10mm}
+  }
 }
 
 /* Layar HP sempit: laporan tetap rapi tanpa geser ke samping */
@@ -411,4 +443,13 @@ dialog.sheet{
 
 @media (prefers-reduced-motion:reduce){
   *{animation:none !important;transition:none !important}
+}
+
+/* ---------- Penyesuaian iPhone / Safari ---------- */
+@supports (-webkit-touch-callout:none){
+  /* Kolom isian 16px supaya Safari tidak memperbesar halaman saat mengetik */
+  .field input,.field select,.field textarea,.cari input{font-size:16px}
+  .konten{padding-bottom:calc(44px + env(safe-area-inset-bottom))}
+  .toast{bottom:calc(20px + env(safe-area-inset-bottom))}
+  .pemutar audio{height:44px}
 }
