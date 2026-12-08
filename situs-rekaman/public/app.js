@@ -765,10 +765,130 @@ function ringkas(teks, batas) {
   return t.length > batas ? `${t.slice(0, batas - 1)}…` : t;
 }
 
+/* Menyusun isi laporan menjadi lembar-lembar A4 berukuran tetap, supaya tiap
+   halaman punya kaki halaman sendiri (keterangan kecil + nomor halaman). */
+function paginasiLembar(lapisan, kakiKiri) {
+  const kertas = lapisan.querySelector('.kertas');
+  const bagian = Array.from(kertas ? kertas.children : []);
+  lapisan.innerHTML = '';
+
+  let isi = null;
+  const lembarBaru = () => {
+    const lembar = document.createElement('div');
+    lembar.className = 'lembar';
+    const badan = document.createElement('div');
+    badan.className = 'lembar-isi';
+    const kaki = document.createElement('div');
+    kaki.className = 'lembar-kaki';
+    const kiri = document.createElement('span');
+    kiri.textContent = kakiKiri;
+    const kanan = document.createElement('span');
+    kaki.appendChild(kiri);
+    kaki.appendChild(kanan);
+    lembar.appendChild(badan);
+    lembar.appendChild(kaki);
+    lapisan.appendChild(lembar);
+    isi = badan;
+  };
+  lembarBaru();
+
+  const penuh = () => isi.scrollHeight > isi.clientHeight + 1;
+  const jumlahLembar = () => lapisan.children.length;
+
+  const badanTabelBaru = (asli, kepala) => {
+    const tabel = asli.cloneNode(false);
+    if (kepala) tabel.appendChild(kepala.cloneNode(true));
+    const badan = document.createElement('tbody');
+    tabel.appendChild(badan);
+    isi.appendChild(tabel);
+    return badan;
+  };
+
+  /* Satu lampiran yang lebih tinggi dari satu halaman dipecah per kata,
+     supaya isinya tidak terpotong. */
+  const pecahLampiran = (blok) => {
+    if (!penuh()) return;
+    const par = blok.querySelector('p');
+    if (!par) return;
+    const kepala = blok.querySelector('h4');
+    let sisa = (par.textContent || '').split(/\s+/).filter(Boolean);
+    let pertama = true;
+    while (sisa.length) {
+      let potong = blok;
+      if (!pertama) {
+        potong = document.createElement('div');
+        potong.className = 'lap-lampiran';
+        if (kepala) {
+          const h = document.createElement('h4');
+          h.textContent = `${kepala.textContent} (lanjutan)`;
+          potong.appendChild(h);
+        }
+        potong.appendChild(document.createElement('p'));
+        isi.appendChild(potong);
+      }
+      const p = potong.querySelector('p');
+      let rendah = 1;
+      let tinggi = sisa.length;
+      let muat = 0;
+      while (rendah <= tinggi) {
+        const tengah = (rendah + tinggi) >> 1;
+        p.textContent = sisa.slice(0, tengah).join(' ');
+        if (penuh()) tinggi = tengah - 1;
+        else { muat = tengah; rendah = tengah + 1; }
+      }
+      if (!muat) {
+        if (pertama) { p.textContent = sisa.join(' '); return; }
+        if (isi.children.length <= 1) muat = 1;
+        else { potong.remove(); lembarBaru(); continue; }
+      }
+      p.textContent = sisa.slice(0, muat).join(' ');
+      sisa = sisa.slice(muat);
+      pertama = false;
+      if (sisa.length) lembarBaru();
+    }
+  };
+
+  for (const blok of bagian) {
+    if (blok.tagName === 'TABLE') {
+      const kepala = blok.querySelector('thead');
+      let badan = badanTabelBaru(blok, kepala);
+      if (penuh() && jumlahLembar() > 1) {
+        isi.removeChild(badan.parentNode);
+        lembarBaru();
+        badan = badanTabelBaru(blok, kepala);
+      }
+      for (const tr of Array.from(blok.querySelectorAll('tbody tr'))) {
+        badan.appendChild(tr);
+        if (!penuh()) continue;
+        badan.removeChild(tr);
+        lembarBaru();
+        badan = badanTabelBaru(blok, kepala);
+        badan.appendChild(tr);
+      }
+      continue;
+    }
+    isi.appendChild(blok);
+    if (!penuh()) continue;
+    if (isi.children.length > 1) {
+      isi.removeChild(blok);
+      lembarBaru();
+      isi.appendChild(blok);
+    }
+    pecahLampiran(blok);
+  }
+
+  const semua = Array.from(lapisan.querySelectorAll('.lembar'));
+  semua.forEach((lembar, i) => {
+    lembar.querySelector('.lembar-kaki span:last-child').textContent = `Halaman ${i + 1} dari ${semua.length}`;
+  });
+}
+
 function cetakLaporan() {
   if (!htmlLaporan) { toast('Buat laporan dulu.'); return; }
   const lapisan = $('#lapisanCetak');
   lapisan.innerHTML = htmlLaporan;
+  const judulKaki = ($('#lapJudul').value.trim() || 'Laporan').slice(0, 60);
+  paginasiLembar(lapisan, `Rekaman & Laporan · ${judulKaki} · dicetak ${tanggalIndo(hariIniISO(), true)}`);
   const bereskan = () => { lapisan.innerHTML = ''; window.removeEventListener('afterprint', bereskan); };
   window.addEventListener('afterprint', bereskan);
   setTimeout(() => window.print(), 120);

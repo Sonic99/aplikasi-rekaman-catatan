@@ -314,7 +314,39 @@ dialog.sheet{
 @keyframes naik{from{opacity:0;transform:translate(-50%,8px)}to{opacity:1;transform:translate(-50%,0)}}
 
 /* ---------- Cetak ---------- */
-#lapisanCetak{display:none}
+/* Lapisan cetak disusun sebagai lembar-lembar A4 berukuran tetap (lihat
+   paginasiLembar di app.js) supaya setiap halaman punya kaki halaman:
+   keterangan kecil di kiri dan nomor halaman di kanan. Lapisan ini
+   diletakkan di luar layar agar bisa diukur tanpa terlihat. */
+#lapisanCetak{
+  position:fixed;left:-20000px;top:0;width:182mm;
+  visibility:hidden;pointer-events:none;
+}
+#lapisanCetak .lembar{height:266.5mm;display:flex;flex-direction:column}
+#lapisanCetak .lembar-isi{flex:1 1 auto;overflow:hidden;font-size:11px;line-height:1.55}
+#lapisanCetak .lembar-kaki{
+  display:flex;align-items:baseline;justify-content:space-between;gap:12px;
+  margin-top:3mm;padding-top:2mm;border-top:1px solid #c3ccd9;
+  font-size:8.6px;line-height:1.35;color:#5c6b84;
+}
+#lapisanCetak .lembar-kaki span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#lapisanCetak .lembar-kaki span:last-child{flex:0 0 auto;font-weight:700;color:var(--navy)}
+#lapisanCetak .lap-judul{font-size:14px}
+#lapisanCetak table.lap-tabel{display:table;width:100%;border-collapse:collapse;font-size:9.8px}
+#lapisanCetak table.lap-tabel thead{display:table-header-group}
+#lapisanCetak table.lap-tabel tbody{display:table-row-group}
+#lapisanCetak table.lap-tabel tr{display:table-row;border:none;padding:0;background:transparent}
+#lapisanCetak table.lap-tabel th,
+#lapisanCetak table.lap-tabel td{
+  display:table-cell;border:1px solid #9aa7b8;padding:5px 6px;
+  font-size:9.8px;line-height:1.45;text-align:left;vertical-align:top;
+}
+#lapisanCetak table.lap-tabel th{background:#eef1f5;color:var(--navy)}
+#lapisanCetak table.lap-tabel td::before{content:none}
+#lapisanCetak .lap-ringkas{grid-template-columns:repeat(3,1fr)}
+#lapisanCetak .lap-ringkas div{display:block;background:#f7f9fc;border-color:#b9c3d1}
+#lapisanCetak .lap-lampiran{background:#fff}
+#lapisanCetak .lap-kop img{width:38px;height:38px}
 
 /* Jangan tertutup bilah atas saat halaman digulir otomatis */
 .kartu-form,.kertas,#formSimpan,#pane-catatan .cari{scroll-margin-top:132px}
@@ -323,22 +355,12 @@ dialog.sheet{
   @page{size:A4;margin:15mm 14mm}
   body{background:#fff !important}
   body > *{display:none !important}
-  #lapisanCetak{display:block !important}
-  #lapisanCetak .kertas{
-    border:none;box-shadow:none;padding:0;border-radius:0;
-    font-size:11px;line-height:1.55;
+  #lapisanCetak{
+    display:block !important;position:static;left:auto;top:auto;
+    visibility:visible;width:auto;
   }
-  #lapisanCetak .lap-judul{font-size:14px}
-  #lapisanCetak table.lap-tabel{font-size:9.8px;width:100%}
-  #lapisanCetak thead{display:table-header-group}
-  #lapisanCetak table.lap-tabel th,
-  #lapisanCetak table.lap-tabel td{border-color:#9aa7b8}
-  #lapisanCetak table.lap-tabel th{background:#eef1f5;color:var(--navy)}
-  #lapisanCetak .lap-ringkas div{background:#f7f9fc;border-color:#b9c3d1}
-  #lapisanCetak table.lap-tabel tr{page-break-inside:avoid}
-  #lapisanCetak .lap-lampiran{page-break-inside:avoid;background:#fff}
-  #lapisanCetak .lap-ttd{page-break-inside:avoid}
-  #lapisanCetak .lap-kop img{width:38px;height:38px}
+  #lapisanCetak .lembar{break-after:page;page-break-after:always}
+  #lapisanCetak .lembar:last-child{break-after:auto;page-break-after:auto}
 }
 
 /* Layar HP sempit: laporan tetap rapi tanpa geser ke samping */
