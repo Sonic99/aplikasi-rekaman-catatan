@@ -713,6 +713,36 @@ async function unduhAudio() {
     : 'Rekaman diunduh ke folder unduhan.');
 }
 
+/* Kirim berkas rekaman lewat menu bagikan HP: penerima bisa langsung
+   memutarnya dari WhatsApp. Di perangkat tanpa dukungan bagikan berkas,
+   rekaman diunduh dulu lalu dilampirkan manual. */
+async function kirimAudioWA() {
+  const item = semua.find((x) => x.id === idDetail);
+  const isi = blobAudio(item);
+  if (!item || !isi) { toast('Catatan ini tidak punya rekaman.'); return; }
+
+  const nama = `${slug(item.judul)}-${item.tanggal || 'rekaman'}.${ekstensiAudio(item.mime || isi.type)}`;
+  const keterangan = [`${item.judul || 'Rekaman'} — ${tanggalIndo(item.tanggal, true)}`,
+    item.tempat ? `Tempat: ${item.tempat}` : '',
+    ringkas(item.catatan, 200)].filter(Boolean).join('\n');
+
+  let berkas = null;
+  try { berkas = new File([isi], nama, { type: isi.type || 'audio/mp4' }); } catch (e) { berkas = null; }
+
+  if (berkas && navigator.canShare && navigator.canShare({ files: [berkas] })) {
+    try {
+      await navigator.share({ files: [berkas], text: keterangan, title: item.judul || 'Rekaman' });
+      toast('Pilih WhatsApp, lalu kirim rekamannya.');
+      return;
+    } catch (e) {
+      if (e && e.name === 'AbortError') return;
+    }
+  }
+
+  await unduhAudio();
+  toast('Rekaman diunduh. Di WhatsApp, ketuk Lampiran → Dokumen/Audio untuk mengirimnya.');
+}
+
 /* ---------------- Laporan ---------------- */
 let htmlLaporan = '';
 let ringkasanTerakhir = null;
@@ -1256,6 +1286,7 @@ $('#btnTutupDetail').addEventListener('click', tutupDetail);
 $('#btnBatalDetail').addEventListener('click', tutupDetail);
 $('#btnHapus').addEventListener('click', () => { if (idDetail) hapusCatatan(idDetail); });
 $('#btnUnduhAudio').addEventListener('click', unduhAudio);
+$('#btnKirimAudioWA').addEventListener('click', kirimAudioWA);
 
 $('#btnBuatLaporan').addEventListener('click', buatLaporan);
 $('#btnCetak').addEventListener('click', cetakLaporan);
