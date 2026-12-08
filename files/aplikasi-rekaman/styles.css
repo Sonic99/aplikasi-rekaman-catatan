@@ -183,6 +183,14 @@ input,select,textarea{font:inherit;color:inherit}
 .pemutar-info{font-size:11.5px;color:var(--muted)}
 .pemutar-aksi{display:flex;gap:8px;flex-wrap:wrap}
 .pemutar-aksi .btn{min-height:38px;padding:8px 13px;font-size:12.5px}
+.lokasi{
+  background:#fdfaf4;border:1px dashed #e2d3bd;border-radius:14px;
+  padding:12px;display:flex;flex-direction:column;gap:8px;
+}
+.lokasi-label{font-size:12px;font-weight:600;color:var(--muted)}
+.lokasi-teks{margin:0;font-size:12.5px;line-height:1.5;color:#3b4860}
+.lokasi-aksi{display:flex;flex-wrap:wrap;gap:8px}
+.lokasi-aksi .btn{min-height:38px;padding:8px 13px;font-size:12.5px}
 .sheet-actions{display:flex;align-items:center;gap:8px;margin-top:4px}
 .spacer{flex:1}
 
@@ -245,6 +253,7 @@ input,select,textarea{font:inherit;color:inherit}
   padding:3px 9px;border-radius:999px;background:#eef4fd;color:var(--navy-2);
 }
 .chip-audio{background:#e6f6f3;color:#0b635c}
+.chip-lokasi{background:#fdf1e2;color:#8a5a15}
 .kartu-tempat{font-size:11.5px;color:var(--muted);font-weight:500}
 .kartu-ket{
   margin:8px 0 0;font-size:12.5px;line-height:1.5;color:#5b6a80;
@@ -289,6 +298,7 @@ table.lap-tabel tbody tr:nth-child(even) td{background:#fafcff}
 .lap-ttd .garis{height:64px}
 .lap-ttd .nama{border-top:1px solid #9fb0c8;padding-top:4px;font-weight:700}
 .lap-catatan-kosong{font-size:11.5px;color:var(--muted);font-style:italic}
+.lap-lampiran p.lap-lokasi{margin:4px 0 0;font-size:10.5px;color:var(--muted);line-height:1.45;white-space:normal}
 
 /* ---------- Dialog ---------- */
 dialog{border:none;padding:0;color:inherit;background:transparent}

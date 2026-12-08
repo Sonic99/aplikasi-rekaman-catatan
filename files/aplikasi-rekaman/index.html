@@ -62,6 +62,7 @@
         <span>Tulis otomatis jadi teks (beta)</span>
       </label>
       <p class="set-note" id="infoTulis">Suara diubah menjadi teks sambil merekam. Butuh Chrome di Android/laptop dan koneksi internet. Jika tidak tersedia, catatan tetap bisa ditulis manual.</p>
+      <p class="set-note" id="infoLokasi">📍 Lokasi tempat merekam ikut dicatat bila Anda mengizinkan akses lokasi.</p>
     </div>
 
     <form id="formSimpan" class="kartu-form" novalidate hidden>
@@ -227,6 +228,16 @@
       <span>Tempat / narasumber</span>
       <input id="eTempat" maxlength="120">
     </label>
+
+    <div class="lokasi">
+      <span class="lokasi-label">Lokasi rekaman</span>
+      <p class="lokasi-teks" id="teksLokasi">Belum ada lokasi.</p>
+      <div class="lokasi-aksi">
+        <button type="button" class="btn btn-ghost" id="btnTandaiLokasi">📍 Tandai lokasi</button>
+        <a class="btn btn-ghost" id="tautanPeta" href="#" target="_blank" rel="noopener" hidden>🗺️ Buka peta</a>
+        <button type="button" class="btn btn-danger-ghost" id="btnHapusLokasi" hidden>Hapus lokasi</button>
+      </div>
+    </div>
     <label class="field">
       <span>Isi catatan</span>
       <textarea id="eCatatan" rows="7" maxlength="8000"></textarea>

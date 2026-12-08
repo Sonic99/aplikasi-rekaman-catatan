@@ -133,6 +133,61 @@ function blobAudio(item) {
   return null;
 }
 
+/* ---------------- Lokasi rekaman ---------------- */
+function formatLokasi(lok) {
+  if (!lok || typeof lok.lat !== 'number' || typeof lok.lon !== 'number') return '';
+  return `${Number(lok.lat).toFixed(5)}, ${Number(lok.lon).toFixed(5)}`;
+}
+
+function petaURL(lok) {
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(formatLokasi(lok).replace(' ', ''))}`;
+}
+
+/* Mengambil titik lokasi saat ini; null bila tidak diizinkan atau gagal. */
+function mintaLokasi() {
+  return new Promise((selesai) => {
+    if (!navigator.geolocation) { selesai(null); return; }
+    let beres = false;
+    const akhiri = (nilai) => { if (!beres) { beres = true; selesai(nilai); } };
+    setTimeout(() => akhiri(null), 12000);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => akhiri({
+        lat: Number(pos.coords.latitude.toFixed(6)),
+        lon: Number(pos.coords.longitude.toFixed(6)),
+        akurasi: Math.round(pos.coords.accuracy || 0),
+        waktu: new Date().toISOString()
+      }),
+      () => akhiri(null),
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+    );
+  });
+}
+
+function perbaruiLokasiDetail(item) {
+  const lok = item && item.lokasi;
+  const teks = $('#teksLokasi');
+  const peta = $('#tautanPeta');
+  const hapus = $('#btnHapusLokasi');
+  const tandai = $('#btnTandaiLokasi');
+  if (!teks) return;
+  if (lok && typeof lok.lat === 'number') {
+    const akurasi = lok.akurasi ? ` · akurasi ±${Number(lok.akurasi)} m` : '';
+    const kapan = lok.waktu
+      ? ` · ${new Date(lok.waktu).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`
+      : '';
+    teks.textContent = `${formatLokasi(lok)}${akurasi}${kapan}`;
+    peta.href = petaURL(lok);
+    peta.hidden = false;
+    hapus.hidden = false;
+    tandai.textContent = '📍 Perbarui lokasi';
+  } else {
+    teks.textContent = 'Belum ada lokasi. Tandai agar jelas di mana rekaman dibuat.';
+    peta.hidden = true;
+    hapus.hidden = true;
+    tandai.textContent = '📍 Tandai lokasi';
+  }
+}
+
 /* ---------------- Penyimpanan ---------------- */
 function bukaDB() {
   return new Promise((selesai, gagal) => {
@@ -225,6 +280,7 @@ function kartuHTML(item) {
       <span class="chip-kat">${esc(item.jenis || 'Lainnya')}</span>
       ${chipRekaman(item)}
       ${item.tempat ? `<span class="kartu-tempat">${esc(item.tempat)}</span>` : ''}
+      ${formatLokasi(item.lokasi) ? `<span class="chip-kat chip-lokasi">📍 ${esc(formatLokasi(item.lokasi))}</span>` : ''}
     </div>
     ${ket ? `<p class="kartu-ket">${esc(ket)}</p>` : ''}
   </button>`;
@@ -291,6 +347,7 @@ let detik = 0;
 let pewaktu = null;
 let blobBaru = null;
 let urlBaru = null;
+let lokasiRekaman = null;
 let konteksAudio = null;
 let penganalisis = null;
 let sumber = null;
@@ -392,6 +449,8 @@ async function mulaiRekam() {
   potongan = [];
   blobBaru = null;
   teksOtomatis = '';
+  lokasiRekaman = null;
+  mintaLokasi().then((lok) => { lokasiRekaman = lok; });
   mediaRecorder.ondataavailable = (ev) => { if (ev.data && ev.data.size) potongan.push(ev.data); };
   mediaRecorder.onstop = semuaRekamanBerhenti;
   mediaRecorder.start(1000);
@@ -560,6 +619,7 @@ function tutupFormSimpan() {
   $('#audioHasil').load();
   if (urlBaru) { URL.revokeObjectURL(urlBaru); urlBaru = null; }
   blobBaru = null;
+  lokasiRekaman = null;
   detik = 0;
   teksOtomatis = '';
   aturStatus('Tekan tombol mikrofon untuk mulai merekam');
@@ -584,6 +644,7 @@ async function simpanCatatan(ev) {
     durasi: modeForm === 'rekaman' ? detik : 0,
     audio: blobBaru || null,
     mime: blobBaru ? blobBaru.type : '',
+    lokasi: modeForm === 'rekaman' ? (lokasiRekaman || null) : null,
     dibuat: new Date().toISOString(),
     diubah: new Date().toISOString()
   };
@@ -601,6 +662,7 @@ async function simpanCatatan(ev) {
   if (urlBaru) { URL.revokeObjectURL(urlBaru); urlBaru = null; }
   blobBaru = null;
   teksOtomatis = '';
+  lokasiRekaman = null;
   $('#formSimpan').hidden = true;
   $('#timer').textContent = '00:00';
   aturStatus('Tekan tombol mikrofon untuk mulai merekam');
@@ -623,6 +685,7 @@ function bukaDetail(id) {
   $('#eTempat').value = item.tempat || '';
   $('#eCatatan').value = item.catatan || '';
   $('#errDetail').textContent = '';
+  perbaruiLokasiDetail(item);
 
   if (urlDetail) { URL.revokeObjectURL(urlDetail); urlDetail = null; }
   const isiAudio = blobAudio(item);
@@ -813,6 +876,9 @@ function kertasHTML(daftar, meta) {
   const lampiran = daftar.map((x, i) => `<div class="lap-lampiran">
       <h4>${i + 1}. ${esc(x.judul || '(tanpa judul)')} — ${esc(tanggalIndo(x.tanggal, true))}</h4>
       <p>${esc((x.catatan || '').trim()) || '<em>Belum ada isi catatan.</em>'}</p>
+      ${formatLokasi(x.lokasi)
+        ? `<p class="lap-lokasi">📍 Lokasi rekaman: ${esc(formatLokasi(x.lokasi))}${x.lokasi.akurasi ? ` (±${Number(x.lokasi.akurasi)} m)` : ''} · maps.google.com/?q=${esc(String(x.lokasi.lat))},${esc(String(x.lokasi.lon))}</p>`
+        : ''}
     </div>`).join('');
 
   return `<div class="kertas">
@@ -1024,6 +1090,7 @@ function unduhHTML(opsi) {
     .lap-lampiran{border:1px solid #e6edf7;border-radius:10px;padding:10px 12px;margin-bottom:8px;background:#fbfcfe}
     .lap-lampiran h4{margin:0 0 4px;font-size:11.5px;color:#0f2c5c}
     .lap-lampiran p{margin:0;white-space:pre-wrap;font-size:11px;line-height:1.6}
+    .lap-lokasi{white-space:normal !important;font-size:10.5px;color:#6b7a92;margin-top:4px !important}
     .lap-ttd{display:flex;justify-content:flex-end;margin-top:26px}
     .lap-ttd div{text-align:center;font-size:11.5px;min-width:210px}
     .lap-ttd .garis{height:64px}
@@ -1288,6 +1355,42 @@ $('#btnHapus').addEventListener('click', () => { if (idDetail) hapusCatatan(idDe
 $('#btnUnduhAudio').addEventListener('click', unduhAudio);
 $('#btnKirimAudioWA').addEventListener('click', kirimAudioWA);
 
+$('#btnTandaiLokasi').addEventListener('click', async () => {
+  const item = semua.find((x) => x.id === idDetail);
+  if (!item) return;
+  const tombol = $('#btnTandaiLokasi');
+  const labelAsli = tombol.textContent;
+  tombol.disabled = true;
+  tombol.textContent = 'Mencari lokasi…';
+  const lok = await mintaLokasi();
+  tombol.disabled = false;
+  tombol.textContent = labelAsli;
+  if (!lok) {
+    toast('Lokasi tidak didapat. Izinkan akses lokasi untuk aplikasi ini, lalu coba lagi.');
+    return;
+  }
+  item.lokasi = lok;
+  item.diubah = new Date().toISOString();
+  await tulisItem(item);
+  await muatData();
+  perbaruiLokasiDetail(semua.find((x) => x.id === idDetail));
+  jadwalSinkron(700);
+  toast('Lokasi catatan ditandai.');
+});
+
+$('#btnHapusLokasi').addEventListener('click', async () => {
+  const item = semua.find((x) => x.id === idDetail);
+  if (!item || !item.lokasi) return;
+  if (!confirm('Hapus tanda lokasi pada catatan ini?')) return;
+  delete item.lokasi;
+  item.diubah = new Date().toISOString();
+  await tulisItem(item);
+  await muatData();
+  perbaruiLokasiDetail(semua.find((x) => x.id === idDetail));
+  jadwalSinkron(700);
+  toast('Tanda lokasi dihapus.');
+});
+
 $('#btnBuatLaporan').addEventListener('click', buatLaporan);
 $('#btnCetak').addEventListener('click', cetakLaporan);
 $('#btnKirimWA').addEventListener('click', kirimRingkasanWA);
@@ -1384,7 +1487,7 @@ async function dekripsiSinkron(kunci, blob) {
 function keCatatanJauh(r) {
   const salinan = {};
   ['id', 'judul', 'jenis', 'tanggal', 'tempat', 'catatan', 'durasi', 'mime',
-    'dibuat', 'diubah', 'dihapus', 'audioServer'].forEach((k) => {
+    'dibuat', 'diubah', 'dihapus', 'audioServer', 'lokasi'].forEach((k) => {
     if (r[k] !== undefined) salinan[k] = r[k];
   });
   return salinan;
