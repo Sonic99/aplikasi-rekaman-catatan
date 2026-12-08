@@ -329,7 +329,12 @@ dialog.sheet{
     font-size:11px;line-height:1.55;
   }
   #lapisanCetak .lap-judul{font-size:14px}
-  #lapisanCetak table.lap-tabel{font-size:9.8px}
+  #lapisanCetak table.lap-tabel{font-size:9.8px;width:100%}
+  #lapisanCetak thead{display:table-header-group}
+  #lapisanCetak table.lap-tabel th,
+  #lapisanCetak table.lap-tabel td{border-color:#9aa7b8}
+  #lapisanCetak table.lap-tabel th{background:#eef1f5;color:var(--navy)}
+  #lapisanCetak .lap-ringkas div{background:#f7f9fc;border-color:#b9c3d1}
   #lapisanCetak table.lap-tabel tr{page-break-inside:avoid}
   #lapisanCetak .lap-lampiran{page-break-inside:avoid;background:#fff}
   #lapisanCetak .lap-ttd{page-break-inside:avoid}

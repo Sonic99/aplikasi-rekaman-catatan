@@ -752,7 +752,7 @@ function kertasHTML(daftar, meta) {
 
     <div class="lap-ttd">
       <div>
-        <p>Disusun oleh${meta.penyusun ? `<br>${esc(meta.penyusun)}` : ''}</p>
+        <p>Disusun oleh</p>
         <div class="garis"></div>
         <p class="nama">${meta.penyusun ? esc(meta.penyusun) : 'Nama &amp; tanda tangan'}</p>
       </div>
