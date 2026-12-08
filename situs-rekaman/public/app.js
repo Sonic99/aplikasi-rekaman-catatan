@@ -11,7 +11,7 @@ const JENIS = ['Rapat', 'Kantor', 'Warga', 'Pribadi', 'Lainnya'];
 const DB_NAMA = 'rekaman-notes';
 const DB_VERSI = 1;
 const TOKO = 'rekaman';
-const VERSI_APLIKASI = '1.5.0';   // ditampilkan di halaman Pengaturan
+const VERSI_APLIKASI = '1.6.0';   // ditampilkan di halaman Pengaturan
 
 const $ = (s, akar = document) => akar.querySelector(s);
 const $$ = (s, akar = document) => Array.from(akar.querySelectorAll(s));
@@ -740,6 +740,8 @@ function bukaDetail(id) {
     });
   }
 
+  siapkanAi(item);
+
   if (urlDetail) { URL.revokeObjectURL(urlDetail); urlDetail = null; }
   const isiAudio = blobAudio(item);
   if (isiAudio) {
@@ -1459,6 +1461,15 @@ $('#btnSetelan').addEventListener('click', () => {
   perbaruiInfoCadangan();
   bukaDialog($('#dlgSetelan'));
 });
+$('#btnAiBuka').addEventListener('click', () => bukaBagianAi($('#aiIsi').hidden));
+$('#btnAiTranskrip').addEventListener('click', aiTranskrip);
+$('#btnAiJalan').addEventListener('click', aiJalankan);
+$('#btnAiGanti').addEventListener('click', aiGantiCatatan);
+$('#btnAiSimpan').addEventListener('click', aiSimpanCatatan);
+$('#btnAiSalin').addEventListener('click', aiSalin);
+$('#aiMode').addEventListener('change', () => {
+  $('#aiBahasaWrap').hidden = $('#aiMode').value !== 'terjemah';
+});
 $('#btnCadangkan').addEventListener('click', cadangkanSemua);
 $('#fPulihkan').addEventListener('change', (ev) => {
   const berkas = ev.target.files && ev.target.files[0];
@@ -1724,6 +1735,169 @@ async function sinkronkan(opsi) {
     return { ok: false, alasan: 'galat' };
   } finally {
     sedangSinkron = false;
+  }
+}
+
+/* ---------------- AI: rekaman jadi teks, terjemah, susun laporan ---------------- */
+
+let aiId = null;
+
+function bukaBagianAi(buka) {
+  const isi = $('#aiIsi');
+  const tombol = $('#btnAiBuka');
+  if (!isi || !tombol) return;
+  isi.hidden = !buka;
+  tombol.textContent = buka ? 'Tutup' : 'Buka';
+  tombol.setAttribute('aria-expanded', buka ? 'true' : 'false');
+}
+
+function siapkanAi(item) {
+  if (!$('#aiBagian')) return;
+  aiId = item ? item.id : null;
+  const adaSuara = !!(item && blobAudio(item));
+  const diHpLain = !!(item && item.audioServer);
+  $('#aiRekaman').hidden = !adaSuara && !diHpLain;
+  $('#btnAiTranskrip').hidden = !adaSuara;
+  $('#aiBahasaRekaman').hidden = !adaSuara;
+  $('#aiInfoRekaman').textContent = adaSuara
+    ? 'Rekaman dikirim ke layanan AI untuk diubah menjadi teks. Butuh koneksi internet.'
+    : 'Rekaman catatan ini ada di perangkat lain. Ambil dulu dengan tombol “Ambil rekaman ke HP ini”.';
+  $('#aiTeks').value = (item && item.catatan) || '';
+  $('#aiHasil').value = '';
+  $('#aiHasilWrap').hidden = true;
+  $('#aiErr').textContent = '';
+  bukaBagianAi(false);
+}
+
+function pesanGalatAi(status) {
+  if (status === 503) return 'Fitur AI belum diaktifkan di server. Minta admin memasang kunci layanan AI.';
+  if (status === 413) return 'Rekaman terlalu besar untuk diolah AI (maksimal 20 MB).';
+  return 'AI gagal memproses. Periksa koneksi internet lalu coba lagi.';
+}
+
+async function aiTranskrip() {
+  const item = semua.find((x) => x.id === aiId);
+  const berkas = blobAudio(item);
+  const err = $('#aiErr');
+  err.textContent = '';
+  if (!berkas) { err.textContent = 'Rekaman catatan ini tidak ada di HP ini.'; return; }
+
+  const tombol = $('#btnAiTranskrip');
+  const label = tombol.textContent;
+  tombol.disabled = true;
+  tombol.textContent = 'Mengubah rekaman jadi teks…';
+  try {
+    const res = await fetch('/api/ai/transkrip', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/octet-stream',
+        'x-audio-mime': berkas.type || item.mime || 'audio/webm',
+        'x-audio-bahasa': $('#aiBahasaRekaman').value
+      },
+      body: berkas
+    });
+    if (!res.ok) { err.textContent = pesanGalatAi(res.status); return; }
+    const data = await res.json();
+    const teks = String(data.teks || '').trim();
+    if (!teks) {
+      err.textContent = 'Tidak ada suara yang bisa dikenali. Coba rekaman yang lebih jelas.';
+      return;
+    }
+    $('#aiTeks').value = teks;
+    toast('Rekaman sudah jadi teks. Periksa dulu, lalu tekan Jalankan AI.');
+  } catch (e) {
+    err.textContent = pesanGalatAi(0);
+  } finally {
+    tombol.disabled = false;
+    tombol.textContent = label;
+  }
+}
+
+async function aiJalankan() {
+  const err = $('#aiErr');
+  err.textContent = '';
+  const teks = $('#aiTeks').value.trim();
+  if (teks.length < 3) {
+    err.textContent = 'Belum ada teks untuk diolah. Ubah rekaman jadi teks dulu atau tulis isi catatannya.';
+    return;
+  }
+  const mode = $('#aiMode').value;
+  const tombol = $('#btnAiJalan');
+  const label = tombol.textContent;
+  tombol.disabled = true;
+  tombol.textContent = 'AI sedang bekerja…';
+  try {
+    const res = await fetch('/api/ai/tulis', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ teks, mode, bahasa: $('#aiBahasa').value })
+    });
+    if (!res.ok) { err.textContent = pesanGalatAi(res.status); return; }
+    const data = await res.json();
+    const hasil = String(data.hasil || '').trim();
+    if (!hasil) { err.textContent = pesanGalatAi(0); return; }
+    $('#aiHasil').value = hasil;
+    $('#aiHasilWrap').hidden = false;
+    $('#aiHasil').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    toast(mode === 'terjemah' ? 'Terjemahan selesai.' : mode === 'laporan' ? 'Laporan sudah disusun.' : 'Teks sudah dirapikan.');
+  } catch (e) {
+    err.textContent = pesanGalatAi(0);
+  } finally {
+    tombol.disabled = false;
+    tombol.textContent = label;
+  }
+}
+
+function aiGantiCatatan() {
+  const hasil = $('#aiHasil').value.trim();
+  if (!hasil) return;
+  $('#eCatatan').value = hasil.slice(0, 8000);
+  bukaBagianAi(false);
+  toast('Hasil AI sudah mengisi isi catatan. Tekan Simpan untuk menyimpannya.');
+}
+
+async function aiSimpanCatatan() {
+  const item = semua.find((x) => x.id === aiId);
+  const hasil = $('#aiHasil').value.trim();
+  if (!item || !hasil) return;
+  const dasar = $('#eJudul').value.trim() || item.judul || 'Catatan';
+  const akhiran = $('#aiMode').value === 'laporan' ? ' — laporan AI' : ' (AI)';
+  const kini = new Date().toISOString();
+  const baru = {
+    id: (crypto.randomUUID ? crypto.randomUUID() : `r-${Date.now()}-${Math.random().toString(16).slice(2)}`),
+    judul: `${dasar}${akhiran}`.slice(0, 120),
+    jenis: $('#eJenis').value || item.jenis || 'Lainnya',
+    tanggal: hariIniISO(),
+    tempat: $('#eTempat').value.trim(),
+    catatan: hasil.slice(0, 8000),
+    durasi: 0,
+    audio: null,
+    mime: '',
+    lokasi: item.lokasi || null,
+    dibuat: kini,
+    diubah: kini
+  };
+  try {
+    await tulisItem(baru);
+  } catch (e) {
+    $('#aiErr').textContent = 'Gagal menyimpan catatan baru. Coba lagi.';
+    return;
+  }
+  await muatData();
+  renderChips();
+  jadwalSinkron(800);
+  toast('Hasil AI disimpan sebagai catatan baru. Buka tab Catatan untuk melihatnya.');
+}
+
+async function aiSalin() {
+  const hasil = $('#aiHasil').value;
+  if (!hasil) return;
+  try {
+    await navigator.clipboard.writeText(hasil);
+    toast('Hasil AI disalin.');
+  } catch (e) {
+    $('#aiHasil').select();
+    toast('Tekan lama pada hasil lalu pilih Salin.');
   }
 }
 

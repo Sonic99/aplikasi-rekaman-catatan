@@ -76,6 +76,20 @@ Langkah singkat untuk mencoba fitur utama: merekam, menandai lokasi, mengirim ke
 | WhatsApp tidak terbuka | Pastikan WhatsApp terpasang dan sudah login; bila dari laptop, pakai WhatsApp Web |
 | Laporan tidak bisa dicetak | Dari ikon Home Screen iPhone, cetak dari tab Safari yang terbuka, atau pakai **Unduh laporan (.html)** |
 
+## Bantuan AI (rekaman jadi teks, terjemah, laporan)
+
+1. Buka tab **Catatan**, lalu ketuk salah satu catatan.
+2. Gulir ke bawah dan buka bagian **✨ Olah dengan AI**.
+3. Bila catatan punya rekaman, pilih **Bahasa di dalam rekaman** lalu tekan **🎧 Ubah rekaman jadi teks**. Hasilnya masuk ke kotak *Teks yang diolah*.
+4. Pilih **Yang dilakukan AI**:
+   - *Rapikan jadi bahasa yang mudah dipahami* — teks yang berantakan dirapikan tanpa menambah fakta baru.
+   - *Susun jadi laporan* — dibuat bagian Ringkasan, Poin-poin penting, Keputusan, dan Tindak lanjut.
+   - *Terjemahkan* — pilih bahasa tujuan (Inggris, Indonesia, Arab, Mandarin, Jepang).
+5. Tekan **✨ Jalankan AI**, lalu periksa hasilnya.
+6. Pilih salah satu: **Ganti isi catatan** (lalu tekan Simpan), **Simpan sebagai catatan baru** (catatan baru berakhiran “— laporan AI”, langsung terlihat di tab Laporan), atau **Salin hasil**.
+
+Catatan: fitur ini butuh koneksi internet dan kunci layanan AI yang dipasang admin di server. Bila muncul pesan *“Fitur AI belum diaktifkan”*, hubungi admin.
+
 ## Tips cadangan
 
 - Buka **⚙️ Pengaturan** → **Cadangan ke satu berkas**, lalu tekan **💾 Cadangkan semua catatan & rekaman**. Semua catatan beserta rekaman suaranya disimpan menjadi satu berkas `cadangan-rekaman-<tanggal>.json`.

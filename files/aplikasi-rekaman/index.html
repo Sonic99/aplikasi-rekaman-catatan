@@ -242,6 +242,74 @@
       <span>Isi catatan</span>
       <textarea id="eCatatan" rows="7" maxlength="8000"></textarea>
     </label>
+
+    <section class="ai" id="aiBagian">
+      <div class="ai-head">
+        <h3 class="ai-judul">✨ Olah dengan AI</h3>
+        <button type="button" class="btn btn-ghost ai-buka" id="btnAiBuka" aria-expanded="false" aria-controls="aiIsi">Buka</button>
+      </div>
+      <div class="ai-isi" id="aiIsi" hidden>
+        <p class="set-desc">Ubah rekaman jadi teks, rapikan bahasanya, terjemahkan, atau susun menjadi laporan. Hasilnya bisa menggantikan isi catatan atau disimpan sebagai catatan baru.</p>
+
+        <div id="aiRekaman" hidden>
+          <label class="field">
+            <span>Bahasa di dalam rekaman</span>
+            <select id="aiBahasaRekaman">
+              <option value="otomatis">Deteksi otomatis</option>
+              <option value="id" selected>Indonesia</option>
+              <option value="en">Inggris</option>
+              <option value="ar">Arab</option>
+              <option value="zh">Mandarin</option>
+              <option value="ja">Jepang</option>
+            </select>
+          </label>
+          <button type="button" class="btn btn-ghost btn-block" id="btnAiTranskrip">🎧 Ubah rekaman jadi teks</button>
+          <p class="set-note" id="aiInfoRekaman">Rekaman dikirim ke layanan AI untuk diubah menjadi teks.</p>
+        </div>
+
+        <label class="field">
+          <span>Teks yang diolah</span>
+          <textarea id="aiTeks" rows="6" placeholder="Isi catatan atau hasil rekaman…"></textarea>
+        </label>
+
+        <div class="field-row">
+          <label class="field">
+            <span>Yang dilakukan AI</span>
+            <select id="aiMode">
+              <option value="rapi">Rapikan jadi bahasa yang mudah dipahami</option>
+              <option value="laporan">Susun jadi laporan</option>
+              <option value="terjemah">Terjemahkan</option>
+            </select>
+          </label>
+          <label class="field" id="aiBahasaWrap" hidden>
+            <span>Terjemahkan ke</span>
+            <select id="aiBahasa">
+              <option value="Inggris">Inggris</option>
+              <option value="Indonesia">Indonesia</option>
+              <option value="Arab">Arab</option>
+              <option value="Mandarin">Mandarin</option>
+              <option value="Jepang">Jepang</option>
+            </select>
+          </label>
+        </div>
+
+        <p class="form-err" id="aiErr" role="alert"></p>
+        <button type="button" class="btn btn-primary btn-block" id="btnAiJalan">✨ Jalankan AI</button>
+
+        <div id="aiHasilWrap" hidden>
+          <label class="field">
+            <span>Hasil</span>
+            <textarea id="aiHasil" rows="9" readonly></textarea>
+          </label>
+          <div class="ai-aksi">
+            <button type="button" class="btn btn-ghost" id="btnAiGanti">Ganti isi catatan</button>
+            <button type="button" class="btn btn-primary" id="btnAiSimpan">Simpan sebagai catatan baru</button>
+          </div>
+          <button type="button" class="btn btn-ghost btn-block" id="btnAiSalin">Salin hasil</button>
+        </div>
+      </div>
+    </section>
+
     <p class="form-err" id="errDetail" role="alert"></p>
     <div class="sheet-actions">
       <button type="button" class="btn btn-danger-ghost" id="btnHapus">Hapus</button>
@@ -265,6 +333,7 @@
       <li><strong>Ubah jadi laporan.</strong> Buka tab Laporan, pilih periode, tekan <em>Buat laporan</em>. Laporan bisa dicetak atau disimpan sebagai PDF.</li>
     </ol>
     <p class="set-desc">Semua rekaman dan catatan disimpan di HP/laptop ini saja, tidak dikirim ke internet. Agar tidak hilang bila HP rusak atau berganti, buka <strong>⚙️ Pengaturan → Cadangan ke satu berkas</strong> lalu tekan <em>Cadangkan semua catatan &amp; rekaman</em>.</p>
+    <p class="set-desc">Butuh bantuan menulis? Buka salah satu catatan, lalu buka bagian <strong>✨ Olah dengan AI</strong>. Di sana rekaman bisa diubah menjadi teks, teksnya dirapikan, diterjemahkan, atau disusun menjadi laporan.</p>
   </div>
 </dialog>
 
