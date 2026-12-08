@@ -97,6 +97,7 @@ input,select,textarea{font:inherit;color:inherit}
   border:none;background:transparent;color:rgba(255,255,255,.85);
   padding:10px 8px;border-radius:11px;font-size:13px;font-weight:600;
   transition:background .15s ease,color .15s ease;min-height:42px;
+  white-space:nowrap;
 }
 .ruang-btn.is-active{background:#fff;color:var(--navy);box-shadow:0 4px 12px rgba(4,15,35,.18)}
 .ruang-count{
@@ -315,6 +316,9 @@ dialog.sheet{
 /* ---------- Cetak ---------- */
 #lapisanCetak{display:none}
 
+/* Jangan tertutup bilah atas saat halaman digulir otomatis */
+.kartu-form,.kertas,#formSimpan,#pane-catatan .cari{scroll-margin-top:132px}
+
 @media print{
   @page{size:A4;margin:15mm 14mm}
   body{background:#fff !important}
@@ -332,10 +336,36 @@ dialog.sheet{
   #lapisanCetak .lap-kop img{width:38px;height:38px}
 }
 
+/* Layar HP sempit: laporan tetap rapi tanpa geser ke samping */
+@media screen and (max-width:560px){
+  .kertas{padding:16px;border-radius:14px}
+  .lap-judul{font-size:13.5px;line-height:1.4}
+  .lap-sub{font-size:11px}
+  .lap-kop{gap:10px}
+  .lap-kop img{width:38px;height:38px}
+  .lap-ringkas{grid-template-columns:1fr;gap:6px}
+  .lap-ringkas div{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px}
+  .lap-ringkas span{font-size:9.5px;margin:0}
+  .lap-ringkas strong{font-size:14px}
+  table.lap-tabel{display:block;width:100%}
+  table.lap-tabel thead{display:none}
+  table.lap-tabel tbody{display:flex;flex-direction:column;gap:8px}
+  table.lap-tabel tr{display:block;border:1px solid #dbe4f0;border-radius:10px;padding:8px 10px;background:#fbfcfe}
+  table.lap-tabel tr:nth-child(even) td{background:transparent}
+  table.lap-tabel td{display:flex;gap:10px;border:none;padding:3px 0;font-size:11.5px;line-height:1.45}
+  table.lap-tabel td::before{content:attr(data-label);flex:0 0 78px;font-size:9.5px;font-weight:700;letter-spacing:.3px;text-transform:uppercase;color:var(--muted);padding-top:2px}
+  table.lap-tabel td[data-label="No"]{display:none}
+  .lap-lampiran{padding:10px}
+}
+
 @media (max-width:520px){
   .timer{font-size:38px}
   .rekam-bulat{width:76px;height:76px;font-size:31px}
-  .ringkas-grid{grid-template-columns:1fr}
+  .ringkas-grid{grid-template-columns:repeat(3,1fr);gap:8px}
+  .stat-card{padding:10px 9px 11px;border-radius:14px}
+  .stat-card strong{font-size:19px}
+  .stat-label{font-size:9px;letter-spacing:.4px}
+  .stat-sub{font-size:10px}
   .aksi-laporan{grid-template-columns:1fr}
   .lap-ringkas{grid-template-columns:1fr}
   .field-row{grid-template-columns:1fr}
@@ -345,6 +375,13 @@ dialog.sheet{
   }
   .sheet-form{padding:18px 16px calc(20px + env(safe-area-inset-bottom))}
 }
+/* Tab menu tetap satu baris di HP kecil */
+@media (max-width:430px){
+  .ruang-btn{font-size:12.5px;padding:10px 6px;gap:5px}
+  .tab-ikon{display:none}
+  .ruang-count{font-size:10.5px;padding:1px 6px}
+}
+
 @media (prefers-reduced-motion:reduce){
   *{animation:none !important;transition:none !important}
 }

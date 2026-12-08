@@ -695,7 +695,7 @@ function buatLaporan() {
 
 function kertasHTML(daftar, meta) {
   const totalDetik = daftar.reduce((n, x) => n + (Number(x.durasi) || 0), 0);
-  const jumlahAudio = daftar.filter((x) => x.audio).length;
+  const jumlahAudio = daftar.filter((x) => x.audio || x.audioServer).length;
   const perJenis = JENIS
     .map((j) => ({ j, n: daftar.filter((x) => (x.jenis || 'Lainnya') === j).length }))
     .filter((o) => o.n > 0);
@@ -705,13 +705,13 @@ function kertasHTML(daftar, meta) {
   const jenisTeks = meta.jenis === 'semua' ? 'Semua jenis' : meta.jenis;
 
   const baris = daftar.map((x, i) => `<tr>
-      <td>${i + 1}</td>
-      <td>${esc(tanggalIndo(x.tanggal))}</td>
-      <td>${esc(x.judul || '-')}</td>
-      <td>${esc(x.jenis || 'Lainnya')}</td>
-      <td>${esc(x.tempat || '-')}</td>
-      <td>${x.audio ? esc(mmss(x.durasi)) : '-'}</td>
-      <td>${esc(ringkas(x.catatan, 150)) || '-'}</td>
+      <td data-label="No">${i + 1}</td>
+      <td data-label="Tanggal">${esc(tanggalIndo(x.tanggal))}</td>
+      <td data-label="Judul">${esc(x.judul || '-')}</td>
+      <td data-label="Jenis">${esc(x.jenis || 'Lainnya')}</td>
+      <td data-label="Tempat">${esc(x.tempat || '-')}</td>
+      <td data-label="Durasi">${x.audio || x.audioServer ? esc(mmss(x.durasi)) : '-'}</td>
+      <td data-label="Ringkasan">${esc(ringkas(x.catatan, 150)) || '-'}</td>
     </tr>`).join('');
 
   const lampiran = daftar.map((x, i) => `<div class="lap-lampiran">
