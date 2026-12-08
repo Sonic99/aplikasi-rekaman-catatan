@@ -11,7 +11,7 @@ const JENIS = ['Rapat', 'Kantor', 'Warga', 'Pribadi', 'Lainnya'];
 const DB_NAMA = 'rekaman-notes';
 const DB_VERSI = 1;
 const TOKO = 'rekaman';
-const VERSI_APLIKASI = '1.6.0';   // ditampilkan di halaman Pengaturan
+const VERSI_APLIKASI = '1.6.1';   // ditampilkan di halaman Pengaturan
 
 const $ = (s, akar = document) => akar.querySelector(s);
 const $$ = (s, akar = document) => Array.from(akar.querySelectorAll(s));
@@ -831,6 +831,252 @@ async function unduhAudio() {
     : 'Rekaman diunduh ke folder unduhan.');
 }
 
+/* == OGG-MULAI ==
+   WhatsApp hanya bisa memutar audio berformat M4A/AAC, OGG (Opus), MP3, atau AMR.
+   Rekaman dari Chrome di Android berbentuk WebM — WhatsApp menolaknya. Bagian ini
+   mengubah rekaman WebM menjadi OGG/Opus (mono) langsung di HP, tanpa server. */
+
+const TABEL_CRC_OGG = (() => {
+  const t = new Uint32Array(256);
+  for (let i = 0; i < 256; i++) {
+    let r = (i << 24) >>> 0;
+    for (let j = 0; j < 8; j++) {
+      r = (r & 0x80000000) ? (((r << 1) >>> 0) ^ 0x04c11db7) : ((r << 1) >>> 0);
+    }
+    t[i] = r >>> 0;
+  }
+  return t;
+})();
+
+function crcOgg(data) {
+  let crc = 0;
+  for (let i = 0; i < data.length; i++) {
+    crc = ((crc << 8) >>> 0) ^ TABEL_CRC_OGG[((crc >>> 24) ^ data[i]) & 0xff];
+  }
+  return crc >>> 0;
+}
+
+function halamanOgg(paketList, opsi) {
+  const o = opsi || {};
+  const potong = [];
+  let panjangIsi = 0;
+  paketList.forEach((p) => {
+    let sisa = p.length;
+    while (sisa >= 255) { potong.push(255); sisa -= 255; }
+    potong.push(sisa);
+    panjangIsi += p.length;
+  });
+
+  const kepala = new Uint8Array(27 + potong.length);
+  kepala.set([0x4f, 0x67, 0x67, 0x53, 0]);          // "OggS", versi 0
+  kepala[5] = (o.awal ? 0x02 : 0) | (o.akhir ? 0x04 : 0);
+  const dv = new DataView(kepala.buffer);
+  dv.setUint32(6, (o.granule || 0) >>> 0, true);
+  dv.setUint32(10, Math.floor((o.granule || 0) / 4294967296) >>> 0, true);
+  dv.setUint32(14, o.seri >>> 0, true);
+  dv.setUint32(18, o.nomor >>> 0, true);
+  dv.setUint32(22, 0, true);                          // checksum diisi di bawah
+  kepala[26] = potong.length;
+  kepala.set(potong, 27);
+
+  const hal = new Uint8Array(kepala.length + panjangIsi);
+  hal.set(kepala, 0);
+  let pos = kepala.length;
+  paketList.forEach((p) => { hal.set(p, pos); pos += p.length; });
+  new DataView(hal.buffer).setUint32(22, crcOgg(hal), true);
+  return hal;
+}
+
+function paketOpusHead() {
+  const b = new Uint8Array(19);
+  b.set([0x4f, 0x70, 0x75, 0x73, 0x48, 0x65, 0x61, 0x64]); // "OpusHead"
+  const dv = new DataView(b.buffer);
+  b[8] = 1;                          // versi
+  b[9] = 1;                          // mono
+  dv.setUint16(10, 312, true);       // pre-skip
+  dv.setUint32(12, 48000, true);     // sample rate masukan
+  dv.setInt16(16, 0, true);          // gain
+  b[18] = 0;                         // pemetaan kanal
+  return b;
+}
+
+function paketOpusTags() {
+  const vendor = new TextEncoder().encode('Rekaman & Laporan');
+  const b = new Uint8Array(8 + 4 + vendor.length + 4);
+  b.set([0x4f, 0x70, 0x75, 0x73, 0x54, 0x61, 0x67, 0x73]); // "OpusTags"
+  const dv = new DataView(b.buffer);
+  dv.setUint32(8, vendor.length, true);
+  b.set(vendor, 12);
+  dv.setUint32(12 + vendor.length, 0, true);
+  return b;
+}
+
+/* --- Pembaca berkas WebM (EBML) sederhana: cukup untuk mengambil paket Opus. --- */
+
+function bacaIdEbml(buf, pos) {
+  if (pos >= buf.length) return null;
+  const b0 = buf[pos];
+  if (!b0) return null;
+  let panjang = 1;
+  let mask = 0x80;
+  while (panjang <= 4 && !(b0 & mask)) { mask >>= 1; panjang++; }
+  if (panjang > 4 || pos + panjang > buf.length) return null;
+  let id = b0;
+  for (let i = 1; i < panjang; i++) id = id * 256 + buf[pos + i];
+  return { id, panjang };
+}
+
+function bacaUkuranEbml(buf, pos) {
+  if (pos >= buf.length) return null;
+  const b0 = buf[pos];
+  if (!b0) return null;
+  let panjang = 1;
+  let mask = 0x80;
+  while (panjang <= 8 && !(b0 & mask)) { mask >>= 1; panjang++; }
+  if (panjang > 8 || pos + panjang > buf.length) return null;
+  let nilai = b0 & (mask - 1);
+  let takTentu = nilai === (mask - 1);
+  for (let i = 1; i < panjang; i++) {
+    const b = buf[pos + i];
+    nilai = nilai * 256 + b;
+    if (b !== 0xff) takTentu = false;
+  }
+  return { nilai, panjang, takTentu };
+}
+
+/* Lama satu paket Opus dalam contoh 48 kHz, dibaca dari byte TOC. */
+function contohPaketOpus(p) {
+  if (!p || !p.length) return 960;
+  const konfigurasi = p[0] >> 3;
+  let ms;
+  if (konfigurasi < 12) ms = [10, 20, 40, 60][konfigurasi & 3];
+  else if (konfigurasi < 16) ms = (konfigurasi & 1) ? 20 : 10;
+  else ms = [2.5, 5, 10, 20][konfigurasi & 3];
+  const kode = p[0] & 3;
+  const jumlah = kode === 0 ? 1 : kode === 3 ? (p.length > 1 ? (p[1] & 0x3f) : 1) : 2;
+  return Math.round((ms * 48) * Math.max(1, jumlah));
+}
+
+function isiEbml(buf, mulai, akhir, kunjungi) {
+  let pos = mulai;
+  while (pos < akhir) {
+    const id = bacaIdEbml(buf, pos);
+    if (!id) return;
+    const ukuran = bacaUkuranEbml(buf, pos + id.panjang);
+    if (!ukuran) return;
+    const awalIsi = pos + id.panjang + ukuran.panjang;
+    const akhirIsi = ukuran.takTentu ? akhir : Math.min(akhir, awalIsi + ukuran.nilai);
+    const lanjut = kunjungi(id.id, awalIsi, akhirIsi);
+    if (lanjut === false) return;
+    pos = akhirIsi;
+    if (ukuran.takTentu) return;
+  }
+}
+
+/* Kembalikan { opusHead, paket: [Uint8Array], contoh: [n] } dari berkas WebM Opus. */
+function bacaWebmOpus(buf) {
+  let opusHead = null;
+  const paket = [];
+
+  const bacaTrack = (awal, akhir) => {
+    let codec = '';
+    let privat = null;
+    isiEbml(buf, awal, akhir, (id, a, b) => {
+      if (id === 0x86) codec = String.fromCharCode.apply(null, buf.subarray(a, b));
+      else if (id === 0x63a2) privat = buf.slice(a, b);
+      return true;
+    });
+    if (codec === 'A_OPUS' && privat && privat.length >= 19) opusHead = privat;
+  };
+
+  const bacaCluster = (awal, akhir) => {
+    isiEbml(buf, awal, akhir, (id, a, b) => {
+      if (id === 0xa3) {
+        const track = bacaUkuranEbml(buf, a);
+        if (!track) return true;
+        let pos = a + track.panjang;
+        if (pos + 3 > b) return true;
+        const bendera = buf[pos + 2];
+        if (bendera & 0x06) return true;             // ada lacing: lewati
+        const data = buf.slice(pos + 3, b);
+        if (data.length) paket.push(data);
+      }
+      return true;
+    });
+  };
+
+  isiEbml(buf, 0, buf.length, (id, a, b) => {
+    if (id === 0x18538067) {
+      isiEbml(buf, a, b, (id2, a2, b2) => {
+        if (id2 === 0x1654ae6b) isiEbml(buf, a2, b2, (id3, a3, b3) => {
+          if (id3 === 0xae) bacaTrack(a3, b3);
+          return true;
+        });
+        if (id2 === 0x1f43b675) bacaCluster(a2, b2);
+        return true;
+      });
+      return false;
+    }
+    return true;
+  });
+
+  if (!opusHead || !paket.length) return null;
+  return { opusHead, paket, contoh: paket.map(contohPaketOpus) };
+}
+
+/* Ubah rekaman WebM (Chrome/Android) menjadi OGG/Opus tanpa mengubah suaranya,
+   supaya WhatsApp bisa mengirim dan memutarnya. Kembalikan Blob atau null. */
+async function ubahKeOggOpus(blob) {
+  let buf;
+  try { buf = new Uint8Array(await blob.arrayBuffer()); } catch (e) { return null; }
+  let isi;
+  try { isi = bacaWebmOpus(buf); } catch (e) { return null; }
+  if (!isi) return null;
+
+  const preskip = (isi.opusHead[10] | (isi.opusHead[11] << 8)) || 0;
+  const seri = (Math.random() * 0xffffffff) >>> 0;
+  const bagian = [];
+  bagian.push(halamanOgg([isi.opusHead], { awal: true, seri, nomor: 0, granule: 0 }));
+  bagian.push(halamanOgg([paketOpusTags()], { seri, nomor: 1, granule: 0 }));
+
+  let nomor = 2;
+  let contoh = preskip;
+  let tumpuk = [];
+  let ukuranTumpuk = 0;
+
+  const keluarkan = (akhir) => {
+    if (!tumpuk.length) return;
+    bagian.push(halamanOgg(tumpuk, { seri, nomor: nomor++, granule: contoh, akhir }));
+    tumpuk = [];
+    ukuranTumpuk = 0;
+  };
+
+  isi.paket.forEach((p, i) => {
+    contoh += isi.contoh[i];
+    tumpuk.push(p);
+    ukuranTumpuk += p.length;
+    const paketTerakhir = i === isi.paket.length - 1;
+    if (paketTerakhir || ukuranTumpuk >= 4000) keluarkan(paketTerakhir);
+  });
+
+  return new Blob(bagian, { type: 'audio/ogg' });
+}
+/* == OGG-SELESAI == */
+
+/* Format yang bisa diputar WhatsApp. */
+function formatWaSiap(mime) {
+  const m = String(mime || '').toLowerCase();
+  if (m.includes('mp4') || m.includes('m4a') || m.includes('aac')) return true;
+  if (m.includes('mpeg') || m.includes('mp3')) return true;
+  if (m.includes('amr')) return true;
+  return m.includes('ogg');
+}
+
+function tipeTanpaCodec(mime, cadangan) {
+  const dasar = String(mime || '').split(';')[0].trim().toLowerCase();
+  return dasar || cadangan;
+}
+
 /* Kirim berkas rekaman lewat menu bagikan HP: penerima bisa langsung
    memutarnya dari WhatsApp. Di perangkat tanpa dukungan bagikan berkas,
    rekaman diunduh dulu lalu dilampirkan manual. */
@@ -838,27 +1084,50 @@ async function kirimAudioWA() {
   const item = semua.find((x) => x.id === idDetail);
   const isi = blobAudio(item);
   if (!item || !isi) { toast('Catatan ini tidak punya rekaman.'); return; }
+  if (navigator.share === undefined) {
+    await unduhAudio();
+    toast('Rekaman diunduh. Di WhatsApp, ketuk Lampiran → Dokumen/Audio untuk mengirimnya.');
+    return;
+  }
 
-  const nama = `${slug(item.judul)}-${item.tanggal || 'rekaman'}.${ekstensiAudio(item.mime || isi.type)}`;
   const keterangan = [`${item.judul || 'Rekaman'} — ${tanggalIndo(item.tanggal, true)}`,
     item.tempat ? `Tempat: ${item.tempat}` : '',
     ringkas(item.catatan, 200)].filter(Boolean).join('\n');
 
+  const mimeAsli = tipeTanpaCodec(item.mime || isi.type, 'audio/webm');
   let berkas = null;
-  try { berkas = new File([isi], nama, { type: isi.type || 'audio/mp4' }); } catch (e) { berkas = null; }
 
-  if (berkas && navigator.canShare && navigator.canShare({ files: [berkas] })) {
-    try {
-      await navigator.share({ files: [berkas], text: keterangan, title: item.judul || 'Rekaman' });
-      toast('Pilih WhatsApp, lalu kirim rekamannya.');
+  if (formatWaSiap(mimeAsli)) {
+    try { berkas = new File([isi], `${slug(item.judul)}-${item.tanggal || 'rekaman'}.${ekstensiAudio(mimeAsli)}`, { type: mimeAsli }); } catch (e) { berkas = null; }
+  } else {
+    toast('Menyiapkan rekaman untuk WhatsApp…');
+    const ogg = await ubahKeOggOpus(isi);
+    if (ogg) {
+      try { berkas = new File([ogg], `${slug(item.judul)}-${item.tanggal || 'rekaman'}.ogg`, { type: 'audio/ogg' }); } catch (e) { berkas = null; }
+    }
+    if (!berkas) {
+      await unduhAudio();
+      toast('Rekaman diunduh. Di WhatsApp, kirim lewat Lampiran → Dokumen.');
       return;
-    } catch (e) {
-      if (e && e.name === 'AbortError') return;
     }
   }
 
-  await unduhAudio();
-  toast('Rekaman diunduh. Di WhatsApp, ketuk Lampiran → Dokumen/Audio untuk mengirimnya.');
+  if (!berkas || !navigator.canShare || !navigator.canShare({ files: [berkas] })) {
+    await unduhAudio();
+    toast('Menu bagikan tidak tersedia. Rekaman diunduh; kirim lewat Lampiran di WhatsApp.');
+    return;
+  }
+
+  try {
+    /* Berkas saja: WhatsApp menolak berkas bila ada teks yang ikut dikirim. */
+    await navigator.share({ files: [berkas] });
+    try { await navigator.clipboard.writeText(keterangan); } catch (e) { /* diabaikan */ }
+    toast('Pilih WhatsApp, lalu kirim. Keterangan catatan sudah disalin untuk ditempel sebagai pesan.');
+  } catch (e) {
+    if (e && e.name === 'AbortError') { toast('Pengiriman dibatalkan.'); return; }
+    await unduhAudio();
+    toast('Menu bagikan gagal. Rekaman diunduh; kirim lewat Lampiran di WhatsApp.');
+  }
 }
 
 /* ---------------- Laporan ---------------- */
@@ -1294,7 +1563,19 @@ function teksRingkasanWA() {
 async function kirimRingkasanWA() {
   if (!ringkasanTerakhir) { toast('Buat laporan dulu.'); return; }
   const teks = teksRingkasanWA();
-  const jendela = window.open('https://wa.me/?text=' + encodeURIComponent(teks), '_blank');
+
+  /* Di HP, menu bagikan paling aman: tidak diblokir dan langsung menuju WhatsApp. */
+  if (navigator.share) {
+    try {
+      await navigator.share({ text: teks });
+      return;
+    } catch (e) {
+      if (e && e.name === 'AbortError') { toast('Pengiriman dibatalkan.'); return; }
+    }
+  }
+
+  let jendela = null;
+  try { jendela = window.open('https://wa.me/?text=' + encodeURIComponent(teks), '_blank'); } catch (e) { jendela = null; }
   if (jendela) {
     toast('WhatsApp dibuka. Pilih tujuan, lalu kirim ringkasannya.');
     return;
