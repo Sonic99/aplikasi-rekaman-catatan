@@ -143,8 +143,36 @@ function petaURL(lok) {
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(formatLokasi(lok).replace(' ', ''))}`;
 }
 
+/* Nama tempat yang enak dibaca; koordinat tetap disimpan sebagai cadangan. */
+function teksLokasi(lok) {
+  if (!lok) return '';
+  if (lok.nama) return String(lok.nama);
+  return formatLokasi(lok);
+}
+
+async function namaLokasi(lok) {
+  if (!lok || typeof lok.lat !== 'number') return '';
+  const alamat = 'https://api.bigdatacloud.net/data/reverse-geocode-client'
+    + `?latitude=${encodeURIComponent(lok.lat)}&longitude=${encodeURIComponent(lok.lon)}&localityLanguage=id`;
+  try {
+    const res = await fetch(alamat, { headers: { accept: 'application/json' } });
+    if (!res.ok) return '';
+    const d = await res.json();
+    const calon = [d.localityName || d.locality, d.city || d.principalSubdivision, d.countryName]
+      .filter((s) => typeof s === 'string' && s.trim())
+      .map((s) => s.trim());
+    const unik = [];
+    for (const c of calon) {
+      if (!unik.some((u) => u.toLowerCase() === c.toLowerCase())) unik.push(c);
+    }
+    return unik.slice(0, 3).join(', ');
+  } catch (e) {
+    return '';
+  }
+}
+
 /* Mengambil titik lokasi saat ini; null bila tidak diizinkan atau gagal. */
-function mintaLokasi() {
+function posisiSekarang() {
   return new Promise((selesai) => {
     if (!navigator.geolocation) { selesai(null); return; }
     let beres = false;
@@ -163,6 +191,14 @@ function mintaLokasi() {
   });
 }
 
+async function mintaLokasi() {
+  const lok = await posisiSekarang();
+  if (!lok) return null;
+  const nama = await namaLokasi(lok);
+  if (nama) lok.nama = nama;
+  return lok;
+}
+
 function perbaruiLokasiDetail(item) {
   const lok = item && item.lokasi;
   const teks = $('#teksLokasi');
@@ -175,7 +211,7 @@ function perbaruiLokasiDetail(item) {
     const kapan = lok.waktu
       ? ` · ${new Date(lok.waktu).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`
       : '';
-    teks.textContent = `${formatLokasi(lok)}${akurasi}${kapan}`;
+    teks.textContent = `${teksLokasi(lok)} · ${formatLokasi(lok)}${akurasi}${kapan}`;
     peta.href = petaURL(lok);
     peta.hidden = false;
     hapus.hidden = false;
@@ -280,7 +316,7 @@ function kartuHTML(item) {
       <span class="chip-kat">${esc(item.jenis || 'Lainnya')}</span>
       ${chipRekaman(item)}
       ${item.tempat ? `<span class="kartu-tempat">${esc(item.tempat)}</span>` : ''}
-      ${formatLokasi(item.lokasi) ? `<span class="chip-kat chip-lokasi">📍 ${esc(formatLokasi(item.lokasi))}</span>` : ''}
+      ${formatLokasi(item.lokasi) ? `<span class="chip-kat chip-lokasi">📍 ${esc(ringkas(teksLokasi(item.lokasi), 40))}</span>` : ''}
     </div>
     ${ket ? `<p class="kartu-ket">${esc(ket)}</p>` : ''}
   </button>`;
@@ -348,6 +384,7 @@ let pewaktu = null;
 let blobBaru = null;
 let urlBaru = null;
 let lokasiRekaman = null;
+const sudahCariNama = new Set();
 let konteksAudio = null;
 let penganalisis = null;
 let sumber = null;
@@ -687,6 +724,21 @@ function bukaDetail(id) {
   $('#errDetail').textContent = '';
   perbaruiLokasiDetail(item);
 
+  /* Catatan lama yang baru punya koordinat: lengkapi nama tempatnya sekali. */
+  if (item.lokasi && !item.lokasi.nama && !sudahCariNama.has(item.id)) {
+    sudahCariNama.add(item.id);
+    namaLokasi(item.lokasi).then(async (nama) => {
+      if (!nama) return;
+      const kini = semua.find((x) => x.id === item.id);
+      if (!kini || !kini.lokasi || kini.lokasi.nama) return;
+      kini.lokasi = Object.assign({}, kini.lokasi, { nama });
+      kini.diubah = new Date().toISOString();
+      try { await tulisItem(kini); } catch (e) { return; }
+      await muatData();
+      if (idDetail === item.id) perbaruiLokasiDetail(semua.find((x) => x.id === item.id));
+    });
+  }
+
   if (urlDetail) { URL.revokeObjectURL(urlDetail); urlDetail = null; }
   const isiAudio = blobAudio(item);
   if (isiAudio) {
@@ -877,7 +929,9 @@ function kertasHTML(daftar, meta) {
       <h4>${i + 1}. ${esc(x.judul || '(tanpa judul)')} — ${esc(tanggalIndo(x.tanggal, true))}</h4>
       <p>${esc((x.catatan || '').trim()) || '<em>Belum ada isi catatan.</em>'}</p>
       ${formatLokasi(x.lokasi)
-        ? `<p class="lap-lokasi">📍 Lokasi rekaman: ${esc(formatLokasi(x.lokasi))}${x.lokasi.akurasi ? ` (±${Number(x.lokasi.akurasi)} m)` : ''} · maps.google.com/?q=${esc(String(x.lokasi.lat))},${esc(String(x.lokasi.lon))}</p>`
+        ? `<p class="lap-lokasi">📍 Lokasi rekaman: ${esc(teksLokasi(x.lokasi))}`
+          + `${x.lokasi.nama ? ` (${esc(formatLokasi(x.lokasi))})` : ''}`
+          + `${x.lokasi.akurasi ? ` (±${Number(x.lokasi.akurasi)} m)` : ''} · maps.google.com/?q=${esc(String(x.lokasi.lat))},${esc(String(x.lokasi.lon))}</p>`
         : ''}
     </div>`).join('');
 

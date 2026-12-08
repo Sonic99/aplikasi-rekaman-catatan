@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Rekaman">
 <meta name="format-detection" content="telephone=no">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' https://api.bigdatacloud.net; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
@@ -62,7 +62,7 @@
         <span>Tulis otomatis jadi teks (beta)</span>
       </label>
       <p class="set-note" id="infoTulis">Suara diubah menjadi teks sambil merekam. Butuh Chrome di Android/laptop dan koneksi internet. Jika tidak tersedia, catatan tetap bisa ditulis manual.</p>
-      <p class="set-note" id="infoLokasi">📍 Lokasi tempat merekam ikut dicatat bila Anda mengizinkan akses lokasi.</p>
+      <p class="set-note" id="infoLokasi">📍 Lokasi tempat merekam ikut dicatat bila Anda mengizinkan akses lokasi. Nama tempatnya dicari lewat internet; tanpa internet hanya koordinat yang tersimpan.</p>
     </div>
 
     <form id="formSimpan" class="kartu-form" novalidate hidden>
