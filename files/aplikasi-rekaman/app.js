@@ -11,7 +11,7 @@ const JENIS = ['Rapat', 'Kantor', 'Warga', 'Pribadi', 'Lainnya'];
 const DB_NAMA = 'rekaman-notes';
 const DB_VERSI = 1;
 const TOKO = 'rekaman';
-const VERSI_APLIKASI = '1.6.4';   // ditampilkan di halaman Pengaturan
+const VERSI_APLIKASI = '1.6.5';   // ditampilkan di halaman Pengaturan
 
 const $ = (s, akar = document) => akar.querySelector(s);
 const $$ = (s, akar = document) => Array.from(akar.querySelectorAll(s));
@@ -1210,21 +1210,40 @@ function simpanBerkas(berkas, nama) {
   setTimeout(() => URL.revokeObjectURL(tautan.href), 4000);
 }
 
-/* Semua keterangan satu catatan, utuh: judul, jenis, tanggal, tempat, lokasi,
-   durasi, dan isi catatan penuh (tidak dipotong). */
-function teksCatatanLengkap(item) {
+/* Keterangan satu catatan dalam bentuk laporan, sama seperti ringkasan dari
+   tab Laporan: judul laporan, periode, ringkasan, daftar catatan, lalu isi
+   catatan yang utuh. Teks ini disalin agar bisa ditempel ke WhatsApp. */
+function teksLaporanRekamanWA(item) {
+  const adaRekaman = !!(item.audio || item.audioServer);
+  const totalDetik = adaRekaman ? (Number(item.durasi) || 0) : 0;
   const baris = [];
-  baris.push(`*${item.judul || 'Rekaman'}*`);
-  if (item.jenis) baris.push(`Jenis: ${item.jenis}`);
-  baris.push(`Tanggal: ${tanggalIndo(item.tanggal, true)}`);
-  if (item.tempat) baris.push(`Tempat: ${item.tempat}`);
-  if (formatLokasi(item.lokasi)) {
-    baris.push(`Lokasi: ${teksLokasi(item.lokasi)}`);
-    baris.push(`Peta: ${petaURL(item.lokasi)}`);
-  }
-  if (item.durasi) baris.push(`Durasi: ${mmss(item.durasi)}`);
+
+  baris.push('*Laporan Rekaman dan Catatan*');
+  baris.push(`Periode ${tanggalIndo(item.tanggal, true)}`);
   baris.push('');
-  baris.push(String(item.catatan || '').trim() || '(belum ada isi catatan)');
+  baris.push('*Ringkasan*');
+  baris.push(`• 1 catatan${adaRekaman ? ', 1 rekaman suara' : ''}`);
+  if (totalDetik) baris.push(`• Total durasi ${durasiManusia(totalDetik)}`);
+  baris.push(`• ${item.jenis || 'Lainnya'}: 1`);
+  baris.push('');
+  baris.push('*Daftar catatan*');
+  baris.push(`1. ${item.judul || '(tanpa judul)'} — ${tanggalIndo(item.tanggal)}`);
+  if (item.tempat) baris.push(`   Tempat: ${item.tempat}`);
+  if (formatLokasi(item.lokasi)) {
+    baris.push(`   Lokasi: ${teksLokasi(item.lokasi)}`);
+    baris.push(`   Peta: ${petaURL(item.lokasi)}`);
+  }
+  if (totalDetik) baris.push(`   Durasi: ${mmss(totalDetik)}`);
+
+  const isi = String(item.catatan || '').trim();
+  if (isi) {
+    baris.push('');
+    baris.push('*Isi catatan*');
+    baris.push(isi);
+  }
+
+  baris.push('');
+  baris.push(`Laporan lengkap: ${location.origin}${location.pathname}`);
   return baris.join('\n');
 }
 
@@ -1236,7 +1255,7 @@ async function kirimAudioWA() {
   const isi = blobAudio(item);
   if (!item || !isi) { toast('Catatan ini tidak punya rekaman.'); return; }
 
-  const keterangan = teksCatatanLengkap(item);
+  const keterangan = teksLaporanRekamanWA(item);
 
   const mimeAsli = tipeTanpaCodec(item.mime || isi.type, 'audio/webm');
   const dasar = `${slug(item.judul)}-${item.tanggal || 'rekaman'}`;
@@ -1283,7 +1302,7 @@ async function kirimAudioWA() {
     /* Berkas saja: WhatsApp menolak berkas bila ada teks yang ikut dikirim. */
     await navigator.share({ files: [berkas] });
     try { await navigator.clipboard.writeText(keterangan); } catch (e) { /* diabaikan */ }
-    toast('Pilih WhatsApp, lalu kirim. Seluruh keterangan catatan sudah disalin untuk ditempel sebagai pesan.');
+    toast('Pilih WhatsApp, lalu kirim rekamannya. Teks laporan catatan sudah disalin; tempel sebagai pesan berikutnya.');
   } catch (e) {
     if (e && e.name === 'AbortError') { toast('Pengiriman dibatalkan.'); return; }
     simpanBerkas(berkas, berkas.name);
@@ -1699,23 +1718,14 @@ function teksRingkasanWA() {
   baris.push('');
   baris.push('*Daftar catatan*');
 
-  /* Semua catatan dikirim, dengan isi yang utuh (tidak dipotong), selama
-     masih muat dalam satu pesan WhatsApp. */
+  /* Satu baris per catatan, seperti bentuk laporan yang biasa dipakai.
+     Semua catatan ikut, tidak dibatasi sepuluh seperti sebelumnya. */
   const batas = 60000;
   let dipakai = 0;
   for (const x of daftar) {
-    const isi = String(x.catatan || '').trim();
-    const rincian = [
-      `${dipakai + 1}. *${x.judul || '(tanpa judul)'}*`,
-      `   Tanggal: ${tanggalIndo(x.tanggal, true)}`
-        + (x.jenis ? ` · Jenis: ${x.jenis}` : '')
-        + (x.tempat ? ` · Tempat: ${x.tempat}` : '')
-        + ((x.audio || x.audioServer) && x.durasi ? ` · Durasi: ${mmss(x.durasi)}` : ''),
-      formatLokasi(x.lokasi) ? `   Lokasi: ${teksLokasi(x.lokasi)}` : '',
-      isi ? `   ${isi}` : '   (belum ada isi catatan)'
-    ].filter(Boolean).join('\n');
-    if (baris.join('\n').length + rincian.length > batas) break;
-    baris.push(rincian);
+    const satu = `${dipakai + 1}. ${x.judul || '(tanpa judul)'} — ${tanggalIndo(x.tanggal)}`;
+    if (baris.join('\n').length + satu.length > batas) break;
+    baris.push(satu);
     dipakai++;
   }
   const sisa = daftar.length - dipakai;

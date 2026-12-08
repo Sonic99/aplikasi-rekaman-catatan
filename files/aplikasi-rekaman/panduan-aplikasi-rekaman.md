@@ -55,7 +55,7 @@ Langkah singkat untuk mencoba fitur utama: merekam, menandai lokasi, mengirim ke
 
 > Rekaman dari HP Android disimpan sebagai berkas WebM. WhatsApp menolak berkas itu, jadi aplikasi mengubahnya sendiri menjadi **MP3** lebih dulu (beberapa detik untuk rekaman beberapa menit).
 
-> **Seluruh keterangan catatan ikut disalin** ke papan klip: judul, jenis, tanggal, tempat, lokasi beserta tautan peta, durasi, dan isi catatan utuh. Setelah rekaman terkirim, tempelkan sebagai pesan agar penerima membaca semua isinya.
+> **Teks laporan catatan ikut disalin** ke papan klip, bentuknya sama seperti ringkasan dari tab Laporan: judul laporan, periode, ringkasan, daftar catatan, isi catatan utuh, dan tautan aplikasi. Setelah rekaman terkirim, tempelkan sebagai pesan berikutnya.
 
 > Bila MP3 gagal dibuat, aplikasi memakai **OGG** sebagai cadangan. Bila HP tidak menampilkan menu bagikan, berkas **.mp3** (atau .ogg) disimpan di folder Unduhan. Buka WhatsApp, tekan **Lampiran → Audio**, lalu pilih berkas itu.
 
