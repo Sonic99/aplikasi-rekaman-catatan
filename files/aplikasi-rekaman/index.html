@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Rekaman &amp; Laporan — Catatan Suara</title>
+<meta name="description" content="Aplikasi perekam suara: hasil rekaman disimpan sebagai catatan, lalu diubah menjadi laporan siap cetak.">
+<meta name="theme-color" content="#0f2c5c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Rekaman">
+<meta name="format-detection" content="telephone=no">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-row">
+    <div class="brand">
+      <img src="icons/icon-192.png" width="34" height="34" alt="">
+      <div>
+        <strong>Rekaman &amp; Laporan</strong>
+        <span id="tglHariIni">—</span>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <button id="btnBantuan" class="icon-btn" type="button" title="Cara pakai" aria-label="Cara pakai">?</button>
+    </div>
+  </div>
+  <div class="ruang" role="tablist" aria-label="Menu aplikasi">
+    <button class="ruang-btn is-active" id="tabRekam" type="button" role="tab" aria-selected="true" data-tab="rekam">🎙️ Rekam</button>
+    <button class="ruang-btn" id="tabCatatan" type="button" role="tab" aria-selected="false" data-tab="catatan">📝 Catatan<span class="ruang-count" id="cntCatatan">0</span></button>
+    <button class="ruang-btn" id="tabLaporan" type="button" role="tab" aria-selected="false" data-tab="laporan">📄 Laporan</button>
+  </div>
+</header>
+
+<main class="konten">
+
+  <!-- ================= REKAM ================= -->
+  <section id="pane-rekam" class="pane">
+    <div class="rekam-kartu">
+      <p class="rekam-status" id="rekamStatus">Tekan tombol mikrofon untuk mulai merekam</p>
+
+      <div class="gelombang" id="gelombang" aria-hidden="true"></div>
+
+      <div class="timer" id="timer">00:00</div>
+
+      <div class="rekam-aksi">
+        <button id="btnJeda" class="btn bulat" type="button" hidden aria-label="Jeda rekaman">⏸</button>
+        <button id="btnRekam" class="rekam-bulat" type="button" aria-label="Mulai merekam">🎙️</button>
+        <button id="btnStop" class="btn bulat" type="button" hidden aria-label="Hentikan rekaman">⏹</button>
+      </div>
+
+      <label class="tulis-otomatis" for="chkTulis">
+        <input type="checkbox" id="chkTulis">
+        <span>Tulis otomatis jadi teks (beta)</span>
+      </label>
+      <p class="set-note" id="infoTulis">Suara diubah menjadi teks sambil merekam. Butuh Chrome di Android/laptop dan koneksi internet. Jika tidak tersedia, catatan tetap bisa ditulis manual.</p>
+    </div>
+
+    <form id="formSimpan" class="kartu-form" novalidate hidden>
+      <h2 class="kartu-judul-form" id="judulFormSimpan">Simpan rekaman sebagai catatan</h2>
+      <div class="pemutar" id="kotakAudio" hidden>
+        <audio id="audioHasil" controls preload="metadata"></audio>
+        <span class="pemutar-info" id="infoAudio">—</span>
+      </div>
+
+      <label class="field">
+        <span>Judul catatan *</span>
+        <input id="fJudul" maxlength="120" placeholder="Contoh: Rapat koordinasi RT 03">
+      </label>
+      <div class="field-row">
+        <label class="field">
+          <span>Jenis</span>
+          <select id="fJenis"></select>
+        </label>
+        <label class="field">
+          <span>Tanggal</span>
+          <input id="fTanggal" type="date">
+        </label>
+      </div>
+      <label class="field">
+        <span>Tempat / narasumber <em>(opsional)</em></span>
+        <input id="fTempat" maxlength="120" placeholder="Contoh: Balai RW / Pak Budi">
+      </label>
+      <label class="field">
+        <span>Isi catatan / hasil pembicaraan <em>(opsional)</em></span>
+        <textarea id="fCatatan" rows="7" maxlength="8000" placeholder="Poin-poin penting, keputusan, tindak lanjut…"></textarea>
+      </label>
+      <p class="form-err" id="errSimpan" role="alert"></p>
+      <div class="sheet-actions">
+        <button type="button" class="btn btn-ghost" id="btnBatalSimpan">Batal</button>
+        <span class="spacer"></span>
+        <button type="submit" class="btn btn-primary">Simpan catatan</button>
+      </div>
+    </form>
+
+    <button class="btn btn-ghost btn-block" id="btnTambahTanpaRekaman" type="button">＋ Catatan tanpa rekaman</button>
+
+    <section class="ringkas-grid" aria-label="Ringkasan">
+      <div class="stat-card">
+        <span class="stat-label">Catatan</span>
+        <strong id="statTotal">0</strong>
+        <span class="stat-sub">tersimpan</span>
+      </div>
+      <div class="stat-card">
+        <span class="stat-label">Rekaman</span>
+        <strong id="statAudio">0</strong>
+        <span class="stat-sub" id="statDurasi">total 00:00</span>
+      </div>
+      <div class="stat-card">
+        <span class="stat-label">Bulan ini</span>
+        <strong id="statBulan">0</strong>
+        <span class="stat-sub">catatan baru</span>
+      </div>
+    </section>
+
+    <div class="terakhir" id="kotakTerakhir" hidden>
+      <h2 class="bagian-judul">Catatan terbaru</h2>
+      <div class="daftar" id="daftarTerakhir"></div>
+    </div>
+  </section>
+
+  <!-- ================= CATATAN ================= -->
+  <section id="pane-catatan" class="pane" hidden>
+    <div class="cari">
+      <span class="cari-ikon" aria-hidden="true">🔍</span>
+      <input id="cari" type="search" placeholder="Cari judul, tempat, atau isi catatan…" autocomplete="off" aria-label="Cari catatan">
+    </div>
+    <div class="chips" id="chips" role="group" aria-label="Filter jenis"></div>
+    <div class="daftar" id="daftar"></div>
+    <div id="kosong" class="kosong" hidden>
+      <div class="kosong-emoji" aria-hidden="true">🎙️</div>
+      <p id="kosongTeks">Belum ada catatan. Rekam suara dulu, lalu simpan sebagai catatan.</p>
+      <button class="btn btn-primary" id="btnKeRekam" type="button">Mulai merekam</button>
+    </div>
+  </section>
+
+  <!-- ================= LAPORAN ================= -->
+  <section id="pane-laporan" class="pane" hidden>
+    <div class="kartu-form">
+      <h2 class="kartu-judul-form">Buat laporan dari catatan tersimpan</h2>
+      <p class="set-desc">Pilih periode, lalu laporan disusun otomatis dari catatan dan rekaman yang sudah tersimpan.</p>
+      <div class="field-row">
+        <label class="field">
+          <span>Dari tanggal</span>
+          <input id="lapDari" type="date">
+        </label>
+        <label class="field">
+          <span>Sampai tanggal</span>
+          <input id="lapSampai" type="date">
+        </label>
+      </div>
+      <label class="field">
+        <span>Jenis catatan</span>
+        <select id="lapJenis"></select>
+      </label>
+      <label class="field">
+        <span>Judul laporan</span>
+        <input id="lapJudul" maxlength="140" value="Laporan Rekaman dan Catatan">
+      </label>
+      <label class="field">
+        <span>Disusun oleh <em>(opsional)</em></span>
+        <input id="lapPenyusun" maxlength="120" placeholder="Nama / jabatan / unit kerja">
+      </label>
+      <p class="form-err" id="errLaporan" role="alert"></p>
+      <button class="btn btn-primary btn-block" id="btnBuatLaporan" type="button">Buat laporan</button>
+    </div>
+
+    <div id="aksiLaporan" class="aksi-laporan" hidden>
+      <button class="btn btn-primary btn-block" id="btnCetak" type="button">🖨️ Cetak / simpan PDF</button>
+      <button class="btn btn-ghost btn-block" id="btnUnduhHtml" type="button">⬇️ Unduh laporan (.html)</button>
+    </div>
+
+    <div id="laporanKertas" class="kertas" hidden></div>
+  </section>
+</main>
+
+<!-- ================= DIALOG DETAIL / EDIT ================= -->
+<dialog id="dlgDetail" class="sheet" aria-labelledby="dJudul">
+  <form id="formDetail" class="sheet-form" novalidate>
+    <div class="sheet-head">
+      <div>
+        <h2 id="dJudul">Detail catatan</h2>
+        <p class="sheet-hint" id="dMeta">—</p>
+      </div>
+      <button type="button" class="icon-btn icon-btn-dark" id="btnTutupDetail" aria-label="Tutup">✕</button>
+    </div>
+
+    <div class="pemutar" id="kotakAudioDetail" hidden>
+      <audio id="audioDetail" controls preload="metadata"></audio>
+      <div class="pemutar-aksi">
+        <button type="button" class="btn btn-ghost" id="btnUnduhAudio">⬇️ Unduh rekaman</button>
+      </div>
+    </div>
+
+    <label class="field">
+      <span>Judul catatan *</span>
+      <input id="eJudul" maxlength="120">
+    </label>
+    <div class="field-row">
+      <label class="field">
+        <span>Jenis</span>
+        <select id="eJenis"></select>
+      </label>
+      <label class="field">
+        <span>Tanggal</span>
+        <input id="eTanggal" type="date">
+      </label>
+    </div>
+    <label class="field">
+      <span>Tempat / narasumber</span>
+      <input id="eTempat" maxlength="120">
+    </label>
+    <label class="field">
+      <span>Isi catatan</span>
+      <textarea id="eCatatan" rows="7" maxlength="8000"></textarea>
+    </label>
+    <p class="form-err" id="errDetail" role="alert"></p>
+    <div class="sheet-actions">
+      <button type="button" class="btn btn-danger-ghost" id="btnHapus">Hapus</button>
+      <span class="spacer"></span>
+      <button type="button" class="btn btn-ghost" id="btnBatalDetail">Batal</button>
+      <button type="submit" class="btn btn-primary">Simpan</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- ================= DIALOG BANTUAN ================= -->
+<dialog id="dlgBantuan" class="sheet" aria-labelledby="bJudul">
+  <div class="sheet-form">
+    <div class="sheet-head">
+      <h2 id="bJudul">Cara pakai</h2>
+      <button type="button" class="icon-btn icon-btn-dark" id="btnTutupBantuan" aria-label="Tutup">✕</button>
+    </div>
+    <ol class="langkah">
+      <li><strong>Rekam.</strong> Tekan tombol mikrofon, bicara seperti biasa. Tekan ⏸ untuk jeda dan ⏹ untuk berhenti.</li>
+      <li><strong>Simpan jadi catatan.</strong> Setelah berhenti, isi judul, jenis, tempat, dan isi catatan lalu tekan <em>Simpan catatan</em>. Rekaman suara ikut tersimpan.</li>
+      <li><strong>Ubah jadi laporan.</strong> Buka tab Laporan, pilih periode, tekan <em>Buat laporan</em>. Laporan bisa dicetak atau disimpan sebagai PDF.</li>
+    </ol>
+    <p class="set-desc">Semua rekaman dan catatan disimpan di HP/laptop ini saja, tidak dikirim ke internet. Agar tidak hilang, unduh rekaman penting lewat tombol <em>Unduh rekaman</em> di tiap catatan.</p>
+  </div>
+</dialog>
+
+<div id="lapisanCetak" aria-hidden="true"></div>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+<script src="app.js"></script>
+</body>
+</html>
