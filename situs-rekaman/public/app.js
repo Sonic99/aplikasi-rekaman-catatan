@@ -11,7 +11,7 @@ const JENIS = ['Rapat', 'Kantor', 'Warga', 'Pribadi', 'Lainnya'];
 const DB_NAMA = 'rekaman-notes';
 const DB_VERSI = 1;
 const TOKO = 'rekaman';
-const VERSI_APLIKASI = '1.6.3';   // ditampilkan di halaman Pengaturan
+const VERSI_APLIKASI = '1.6.4';   // ditampilkan di halaman Pengaturan
 
 const $ = (s, akar = document) => akar.querySelector(s);
 const $$ = (s, akar = document) => Array.from(akar.querySelectorAll(s));
@@ -1210,17 +1210,33 @@ function simpanBerkas(berkas, nama) {
   setTimeout(() => URL.revokeObjectURL(tautan.href), 4000);
 }
 
+/* Semua keterangan satu catatan, utuh: judul, jenis, tanggal, tempat, lokasi,
+   durasi, dan isi catatan penuh (tidak dipotong). */
+function teksCatatanLengkap(item) {
+  const baris = [];
+  baris.push(`*${item.judul || 'Rekaman'}*`);
+  if (item.jenis) baris.push(`Jenis: ${item.jenis}`);
+  baris.push(`Tanggal: ${tanggalIndo(item.tanggal, true)}`);
+  if (item.tempat) baris.push(`Tempat: ${item.tempat}`);
+  if (formatLokasi(item.lokasi)) {
+    baris.push(`Lokasi: ${teksLokasi(item.lokasi)}`);
+    baris.push(`Peta: ${petaURL(item.lokasi)}`);
+  }
+  if (item.durasi) baris.push(`Durasi: ${mmss(item.durasi)}`);
+  baris.push('');
+  baris.push(String(item.catatan || '').trim() || '(belum ada isi catatan)');
+  return baris.join('\n');
+}
+
 /* Kirim berkas rekaman lewat menu bagikan HP: penerima bisa langsung
    memutarnya dari WhatsApp. Bila menu bagikan tidak tersedia, berkas yang
-   SUDAH siap WhatsApp (.ogg atau .m4a) disimpan dulu, bukan berkas WebM. */
+   SUDAH siap WhatsApp (.mp3, .ogg, atau .m4a) disimpan dulu, bukan WebM. */
 async function kirimAudioWA() {
   const item = semua.find((x) => x.id === idDetail);
   const isi = blobAudio(item);
   if (!item || !isi) { toast('Catatan ini tidak punya rekaman.'); return; }
 
-  const keterangan = [`${item.judul || 'Rekaman'} — ${tanggalIndo(item.tanggal, true)}`,
-    item.tempat ? `Tempat: ${item.tempat}` : '',
-    ringkas(item.catatan, 200)].filter(Boolean).join('\n');
+  const keterangan = teksCatatanLengkap(item);
 
   const mimeAsli = tipeTanpaCodec(item.mime || isi.type, 'audio/webm');
   const dasar = `${slug(item.judul)}-${item.tanggal || 'rekaman'}`;
@@ -1267,7 +1283,7 @@ async function kirimAudioWA() {
     /* Berkas saja: WhatsApp menolak berkas bila ada teks yang ikut dikirim. */
     await navigator.share({ files: [berkas] });
     try { await navigator.clipboard.writeText(keterangan); } catch (e) { /* diabaikan */ }
-    toast('Pilih WhatsApp, lalu kirim. Keterangan catatan sudah disalin untuk ditempel sebagai pesan.');
+    toast('Pilih WhatsApp, lalu kirim. Seluruh keterangan catatan sudah disalin untuk ditempel sebagai pesan.');
   } catch (e) {
     if (e && e.name === 'AbortError') { toast('Pengiriman dibatalkan.'); return; }
     simpanBerkas(berkas, berkas.name);
@@ -1683,19 +1699,27 @@ function teksRingkasanWA() {
   baris.push('');
   baris.push('*Daftar catatan*');
 
-  const batas = 1800;
+  /* Semua catatan dikirim, dengan isi yang utuh (tidak dipotong), selama
+     masih muat dalam satu pesan WhatsApp. */
+  const batas = 60000;
   let dipakai = 0;
   for (const x of daftar) {
-    if (dipakai >= 10) break;
-    const isi = ringkas(x.catatan, 90);
-    const satu = `${dipakai + 1}. ${x.judul || '(tanpa judul)'} — ${tanggalIndo(x.tanggal)}`
-      + (isi ? `\n   ${isi}` : '');
-    if (baris.join('\n').length + satu.length > batas) break;
-    baris.push(satu);
+    const isi = String(x.catatan || '').trim();
+    const rincian = [
+      `${dipakai + 1}. *${x.judul || '(tanpa judul)'}*`,
+      `   Tanggal: ${tanggalIndo(x.tanggal, true)}`
+        + (x.jenis ? ` · Jenis: ${x.jenis}` : '')
+        + (x.tempat ? ` · Tempat: ${x.tempat}` : '')
+        + ((x.audio || x.audioServer) && x.durasi ? ` · Durasi: ${mmss(x.durasi)}` : ''),
+      formatLokasi(x.lokasi) ? `   Lokasi: ${teksLokasi(x.lokasi)}` : '',
+      isi ? `   ${isi}` : '   (belum ada isi catatan)'
+    ].filter(Boolean).join('\n');
+    if (baris.join('\n').length + rincian.length > batas) break;
+    baris.push(rincian);
     dipakai++;
   }
   const sisa = daftar.length - dipakai;
-  if (sisa > 0) baris.push(`…dan ${sisa} catatan lain (lihat laporan lengkap).`);
+  if (sisa > 0) baris.push(`…dan ${sisa} catatan lain. Pesannya terlalu panjang untuk satu kali kirim; buka laporan lengkap di aplikasi.`);
 
   if (meta.penyusun) {
     baris.push('');
