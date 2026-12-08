@@ -1,11 +1,12 @@
 'use strict';
 
-const CACHE = 'rekaman-laporan-v1.6.2';
+const CACHE = 'rekaman-laporan-v1.6.3';
 const ASET = [
   './',
   './index.html',
   './styles.css',
   './app.js',
+  './vendor/lame.min.js',
   './manifest.webmanifest',
   './icons/icon-192.png',
   './icons/icon-512.png',

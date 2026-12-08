@@ -11,7 +11,7 @@ const JENIS = ['Rapat', 'Kantor', 'Warga', 'Pribadi', 'Lainnya'];
 const DB_NAMA = 'rekaman-notes';
 const DB_VERSI = 1;
 const TOKO = 'rekaman';
-const VERSI_APLIKASI = '1.6.2';   // ditampilkan di halaman Pengaturan
+const VERSI_APLIKASI = '1.6.3';   // ditampilkan di halaman Pengaturan
 
 const $ = (s, akar = document) => akar.querySelector(s);
 const $$ = (s, akar = document) => Array.from(akar.querySelectorAll(s));
@@ -1144,6 +1144,47 @@ async function ubahKeOggOpus(blob) {
 }
 /* == OGG-SELESAI == */
 
+/* Ubah rekaman apa pun menjadi MP3 mono. MP3 adalah format yang paling
+   diterima WhatsApp saat berkas dibagikan dari HP. Kembalikan Blob atau null. */
+async function ubahKeMp3(blob) {
+  if (typeof lamejs === 'undefined' || !lamejs.Mp3Encoder) return null;
+  const Konteks = window.AudioContext || window.webkitAudioContext;
+  if (!Konteks) return null;
+
+  let konteks = null;
+  try {
+    konteks = new Konteks();
+    const buf = await konteks.decodeAudioData(await blob.arrayBuffer());
+    const jumlah = buf.length;
+    const kanal = buf.numberOfChannels;
+    const campur = new Float32Array(jumlah);
+    for (let c = 0; c < kanal; c++) {
+      const isi = buf.getChannelData(c);
+      for (let i = 0; i < jumlah; i++) campur[i] += isi[i] / kanal;
+    }
+    const pcm = new Int16Array(jumlah);
+    for (let i = 0; i < jumlah; i++) {
+      const s = Math.max(-1, Math.min(1, campur[i]));
+      pcm[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
+    }
+
+    const pengenal = new lamejs.Mp3Encoder(1, buf.sampleRate, 32);
+    const potong = [];
+    for (let i = 0; i < pcm.length; i += 1152) {
+      const b = pengenal.encodeBuffer(pcm.subarray(i, Math.min(i + 1152, pcm.length)));
+      if (b.length) potong.push(new Uint8Array(b));
+    }
+    const akhir = pengenal.flush();
+    if (akhir.length) potong.push(new Uint8Array(akhir));
+    if (!potong.length) return null;
+    return new Blob(potong, { type: 'audio/mpeg' });
+  } catch (e) {
+    return null;
+  } finally {
+    if (konteks) { try { konteks.close(); } catch (e) { /* diabaikan */ } }
+  }
+}
+
 /* Format yang bisa diputar WhatsApp. */
 function formatWaSiap(mime) {
   const m = String(mime || '').toLowerCase();
@@ -1185,13 +1226,22 @@ async function kirimAudioWA() {
   const dasar = `${slug(item.judul)}-${item.tanggal || 'rekaman'}`;
   let berkas = null;
 
-  if (formatWaSiap(mimeAsli)) {
+  if (formatWaSiap(mimeAsli) && !mimeAsli.includes('ogg')) {
+    /* Rekaman HP yang sudah berbentuk M4A/AAC/MP3/AMR: kirim apa adanya. */
     try { berkas = new File([isi], `${dasar}.${ekstensiAudio(mimeAsli)}`, { type: mimeAsli }); } catch (e) { berkas = null; }
   } else {
+    /* Rekaman WebM dari Chrome, atau OGG: ubah dulu. MP3 dipilih lebih dahulu
+       karena WhatsApp paling sering menolak berkas OGG yang dibagikan dari HP. */
     toast('Menyiapkan rekaman untuk WhatsApp…');
-    const ogg = await ubahKeOggOpus(isi);
-    if (ogg) {
-      try { berkas = new File([ogg], `${dasar}.ogg`, { type: 'audio/ogg' }); } catch (e) { berkas = null; }
+    const mp3 = await ubahKeMp3(isi);
+    if (mp3) {
+      try { berkas = new File([mp3], `${dasar}.mp3`, { type: 'audio/mpeg' }); } catch (e) { berkas = null; }
+    }
+    if (!berkas) {
+      const ogg = await ubahKeOggOpus(isi);
+      if (ogg) {
+        try { berkas = new File([ogg], `${dasar}.ogg`, { type: 'audio/ogg' }); } catch (e) { berkas = null; }
+      }
     }
   }
 
@@ -1209,7 +1259,7 @@ async function kirimAudioWA() {
   if (!bisaBagikan) {
     simpanBerkas(berkas, berkas.name);
     try { await navigator.clipboard.writeText(keterangan); } catch (e) { /* diabaikan */ }
-    toast(`Berkas ${berkas.name} tersimpan. Di WhatsApp buka Lampiran → Audio, lalu pilih berkas itu.`);
+    toast(`Berkas ${berkas.name} tersimpan di folder Unduhan. Di WhatsApp buka Lampiran → Audio, lalu pilih berkas itu.`);
     return;
   }
 

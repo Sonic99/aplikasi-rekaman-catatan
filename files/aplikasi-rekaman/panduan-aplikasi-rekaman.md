@@ -53,9 +53,9 @@ Langkah singkat untuk mencoba fitur utama: merekam, menandai lokasi, mengirim ke
 2. Di kotak pemutar suara, tekan **💬 Kirim rekaman ke WhatsApp**.
 3. Muncul menu bagikan HP — pilih **WhatsApp**, lalu pilih kontak dan kirim.
 
-> Rekaman dari HP Android disimpan sebagai berkas WebM. WhatsApp tidak bisa memutar berkas itu, jadi aplikasi mengubahnya sendiri menjadi OGG lebih dulu (biasanya kurang dari satu detik). Keterangan catatan ikut disalin, supaya bisa ditempel sebagai pesan setelah rekaman terkirim.
+> Rekaman dari HP Android disimpan sebagai berkas WebM. WhatsApp menolak berkas itu, jadi aplikasi mengubahnya sendiri menjadi **MP3** lebih dulu (beberapa detik untuk rekaman beberapa menit). Keterangan catatan ikut disalin, supaya bisa ditempel sebagai pesan setelah rekaman terkirim.
 
-> Bila HP tidak menampilkan menu bagikan, aplikasi menyimpan berkas **.ogg** yang sudah siap WhatsApp (bukan berkas WebM). Buka WhatsApp, tekan **Lampiran → Audio**, lalu pilih berkas itu.
+> Bila MP3 gagal dibuat, aplikasi memakai **OGG** sebagai cadangan. Bila HP tidak menampilkan menu bagikan, berkas **.mp3** (atau .ogg) disimpan di folder Unduhan. Buka WhatsApp, tekan **Lampiran → Audio**, lalu pilih berkas itu.
 
 > Di laptop/komputer, tombol ini mengunduh berkas rekaman lebih dulu; lampirkan lewat **Lampiran → Dokumen** di WhatsApp.
 
