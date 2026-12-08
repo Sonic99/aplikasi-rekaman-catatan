@@ -715,6 +715,7 @@ async function unduhAudio() {
 
 /* ---------------- Laporan ---------------- */
 let htmlLaporan = '';
+let ringkasanTerakhir = null;
 
 function awalBulanISO() {
   const d = new Date();
@@ -745,10 +746,12 @@ function buatLaporan() {
     err.textContent = 'Belum ada catatan pada periode dan jenis itu. Rekam dulu, lalu simpan sebagai catatan.';
     $('#laporanKertas').hidden = true;
     $('#aksiLaporan').hidden = true;
+    ringkasanTerakhir = null;
     return;
   }
 
   htmlLaporan = kertasHTML(dipilih, { dari, sampai, jenis, judul, penyusun });
+  ringkasanTerakhir = { daftar: dipilih, meta: { dari, sampai, jenis, judul, penyusun } };
   $('#laporanKertas').innerHTML = htmlLaporan;
   $('#laporanKertas').hidden = false;
   $('#aksiLaporan').hidden = false;
@@ -1083,6 +1086,73 @@ function unduhHTML(opsi) {
   toast('Laporan diunduh. Bisa dibuka di browser lalu dicetak.');
 }
 
+/* ---------------- Ringkasan lewat WhatsApp ---------------- */
+
+/* Ringkasan singkat untuk dikirim lewat pesan: judul, angka utama, lalu
+   daftar catatan yang dipangkas agar muat dalam satu pesan. */
+function teksRingkasanWA() {
+  if (!ringkasanTerakhir) return '';
+  const { daftar, meta } = ringkasanTerakhir;
+  const totalDetik = daftar.reduce((n, x) => n + (Number(x.durasi) || 0), 0);
+  const jumlahAudio = daftar.filter((x) => x.audio || x.audioServer).length;
+  const periode = meta.dari === meta.sampai
+    ? tanggalIndo(meta.dari, true)
+    : `${tanggalIndo(meta.dari, true)} – ${tanggalIndo(meta.sampai, true)}`;
+  const perJenis = JENIS
+    .map((j) => ({ j, n: daftar.filter((x) => (x.jenis || 'Lainnya') === j).length }))
+    .filter((o) => o.n > 0);
+
+  const baris = [];
+  baris.push(`*${meta.judul || 'Laporan Rekaman'}*`);
+  baris.push(`Periode ${periode}`);
+  if (meta.jenis && meta.jenis !== 'semua') baris.push(`Jenis: ${meta.jenis}`);
+  baris.push('');
+  baris.push('*Ringkasan*');
+  baris.push(`• ${daftar.length} catatan${jumlahAudio ? `, ${jumlahAudio} rekaman suara` : ''}`);
+  if (totalDetik) baris.push(`• Total durasi ${durasiManusia(totalDetik)}`);
+  if (perJenis.length) baris.push(`• ${perJenis.map((o) => `${o.j}: ${o.n}`).join(' · ')}`);
+  baris.push('');
+  baris.push('*Daftar catatan*');
+
+  const batas = 1800;
+  let dipakai = 0;
+  for (const x of daftar) {
+    if (dipakai >= 10) break;
+    const isi = ringkas(x.catatan, 90);
+    const satu = `${dipakai + 1}. ${x.judul || '(tanpa judul)'} — ${tanggalIndo(x.tanggal)}`
+      + (isi ? `\n   ${isi}` : '');
+    if (baris.join('\n').length + satu.length > batas) break;
+    baris.push(satu);
+    dipakai++;
+  }
+  const sisa = daftar.length - dipakai;
+  if (sisa > 0) baris.push(`…dan ${sisa} catatan lain (lihat laporan lengkap).`);
+
+  if (meta.penyusun) {
+    baris.push('');
+    baris.push(`Disusun oleh: ${meta.penyusun}`);
+  }
+  baris.push('');
+  baris.push(`Laporan lengkap: ${location.origin}${location.pathname}`);
+  return baris.join('\n');
+}
+
+async function kirimRingkasanWA() {
+  if (!ringkasanTerakhir) { toast('Buat laporan dulu.'); return; }
+  const teks = teksRingkasanWA();
+  const jendela = window.open('https://wa.me/?text=' + encodeURIComponent(teks), '_blank');
+  if (jendela) {
+    toast('WhatsApp dibuka. Pilih tujuan, lalu kirim ringkasannya.');
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(teks);
+    toast('Ringkasan disalin. Tempel di WhatsApp.');
+  } catch (e) {
+    toast('WhatsApp tidak bisa dibuka. Coba dari HP.');
+  }
+}
+
 /* ---------------- Navigasi tab ---------------- */
 function pindahTab(nama) {
   $$('.ruang-btn').forEach((b) => {
@@ -1189,6 +1259,7 @@ $('#btnUnduhAudio').addEventListener('click', unduhAudio);
 
 $('#btnBuatLaporan').addEventListener('click', buatLaporan);
 $('#btnCetak').addEventListener('click', cetakLaporan);
+$('#btnKirimWA').addEventListener('click', kirimRingkasanWA);
 $('#btnUnduhHtml').addEventListener('click', unduhHTML);
 
 $('#btnBantuan').addEventListener('click', () => bukaDialog($('#dlgBantuan')));
