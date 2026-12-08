@@ -23,6 +23,13 @@ let idDetail = null;
 let urlDetail = null;
 let logoData = '';
 
+/* Keadaan sinkron antar HP */
+let sinkron = null;          // { kode, terakhir }
+let kodeTersembunyi = true;
+let timerSinkron = null;
+let sedangSinkron = false;
+let upayaSinkronTerakhir = 0;
+
 /* ---------------- Pembantu ---------------- */
 function esc(teks) {
   return String(teks == null ? '' : teks)
@@ -134,6 +141,10 @@ async function muatData() {
 }
 
 /* ---------------- Render ---------------- */
+function aktif() {
+  return semua.filter((r) => !r.dihapus);
+}
+
 function renderSemua() {
   renderStatistik();
   renderDaftar();
@@ -142,15 +153,22 @@ function renderSemua() {
 }
 
 function renderStatistik() {
-  const total = semua.length;
-  const audio = semua.filter((x) => x.audio).length;
-  const totalDetik = semua.reduce((n, x) => n + (Number(x.durasi) || 0), 0);
+  const daftar = aktif();
+  const total = daftar.length;
+  const audio = daftar.filter((x) => x.audio || x.audioServer).length;
+  const totalDetik = daftar.reduce((n, x) => n + (Number(x.durasi) || 0), 0);
   const bulan = hariIniISO().slice(0, 7);
-  const bulanIni = semua.filter((x) => String(x.tanggal || '').startsWith(bulan)).length;
+  const bulanIni = daftar.filter((x) => String(x.tanggal || '').startsWith(bulan)).length;
   $('#statTotal').textContent = String(total);
   $('#statAudio').textContent = String(audio);
   $('#statDurasi').textContent = totalDetik ? `total ${durasiManusia(totalDetik)}` : 'belum ada rekaman';
   $('#statBulan').textContent = String(bulanIni);
+}
+
+function chipRekaman(item) {
+  if (item.audio) return `<span class="chip-kat chip-audio">🎧 ${esc(mmss(item.durasi))}</span>`;
+  if (item.audioServer) return `<span class="chip-kat chip-audio">☁️ ${esc(mmss(item.durasi))} · di HP lain</span>`;
+  return '<span class="chip-kat chip-audio">✍️ tanpa rekaman</span>';
 }
 
 function kartuHTML(item) {
@@ -162,7 +180,7 @@ function kartuHTML(item) {
     </div>
     <div class="kartu-meta">
       <span class="chip-kat">${esc(item.jenis || 'Lainnya')}</span>
-      ${item.audio ? `<span class="chip-kat chip-audio">🎧 ${esc(mmss(item.durasi))}</span>` : '<span class="chip-kat chip-audio">✍️ tanpa rekaman</span>'}
+      ${chipRekaman(item)}
       ${item.tempat ? `<span class="kartu-tempat">${esc(item.tempat)}</span>` : ''}
     </div>
     ${ket ? `<p class="kartu-ket">${esc(ket)}</p>` : ''}
@@ -170,7 +188,7 @@ function kartuHTML(item) {
 }
 
 function daftarTampil() {
-  let hasil = semua.slice();
+  let hasil = aktif();
   if (jenisAktif !== 'semua') hasil = hasil.filter((x) => x.jenis === jenisAktif);
   if (kunciCari) {
     const q = kunciCari.toLowerCase();
@@ -194,16 +212,17 @@ function renderDaftar() {
 }
 
 function renderTerakhir() {
-  const lima = semua.slice(0, 3);
+  const lima = aktif().slice(0, 3);
   $('#kotakTerakhir').hidden = lima.length === 0;
   $('#daftarTerakhir').innerHTML = lima.map(kartuHTML).join('');
 }
 
 function renderChips() {
-  const jumlah = (j) => semua.filter((x) => x.jenis === j).length;
+  const daftar = aktif();
+  const jumlah = (j) => daftar.filter((x) => x.jenis === j).length;
   const tombol = ['semua', ...JENIS].map((j) => {
     const label = j === 'semua' ? 'Semua' : j;
-    const n = j === 'semua' ? semua.length : jumlah(j);
+    const n = j === 'semua' ? daftar.length : jumlah(j);
     return `<button type="button" class="chip${j === jenisAktif ? ' is-active' : ''}" data-jenis="${esc(j)}">${esc(label)} ${n}</button>`;
   });
   $('#chips').innerHTML = tombol.join('');
@@ -543,6 +562,7 @@ async function simpanCatatan(ev) {
   aturStatus('Tekan tombol mikrofon untuk mulai merekam');
   await muatData();
   pindahTab('catatan');
+  jadwalSinkron(800);
   toast('Catatan tersimpan. Buka tab Laporan untuk mengubahnya jadi laporan.');
 }
 
@@ -565,10 +585,15 @@ function bukaDetail(id) {
     urlDetail = URL.createObjectURL(item.audio);
     $('#audioDetail').src = urlDetail;
     $('#kotakAudioDetail').hidden = false;
+    $('#kotakAudioLain').hidden = true;
   } else {
     $('#audioDetail').removeAttribute('src');
     $('#audioDetail').load();
     $('#kotakAudioDetail').hidden = true;
+    $('#kotakAudioLain').hidden = !item.audioServer;
+    $('#infoAudioLain').textContent = item.audioServer
+      ? 'Rekaman suara catatan ini tersimpan di perangkat lain. Ambil salinannya agar bisa diputar di sini.'
+      : '';
   }
   if (!$('#dlgDetail').open) $('#dlgDetail').showModal();
 }
@@ -588,6 +613,7 @@ async function simpanDetail(ev) {
   await tulisItem(item);
   tutupDetail();
   await muatData();
+  jadwalSinkron(800);
   toast('Perubahan tersimpan.');
 }
 
@@ -601,10 +627,13 @@ function tutupDetail() {
 async function hapusCatatan(id) {
   const item = semua.find((x) => x.id === id);
   if (!item) return;
-  if (!confirm(`Hapus catatan “${item.judul}”${item.audio ? ' beserta rekamannya' : ''}? Tindakan ini tidak bisa dibatalkan.`)) return;
-  await hapusItem(id);
+  if (!confirm(`Hapus catatan “${item.judul}”${item.audio || item.audioServer ? ' beserta rekamannya' : ''}? Tindakan ini tidak bisa dibatalkan.`)) return;
+  const sekarang = new Date().toISOString();
+  const sisa = Object.assign({}, item, { dihapus: sekarang, diubah: sekarang, audio: null });
+  await tulisItem(sisa);
   tutupDetail();
   await muatData();
+  jadwalSinkron(600);
   toast('Catatan dihapus.');
 }
 
@@ -821,6 +850,8 @@ async function mulai() {
   }
   await muatData();
   renderChips();
+  muatSinkronLokal();
+  if (sinkron) jadwalSinkron(1500);
 
   // Logo untuk kop laporan (disematkan agar file laporan tetap utuh).
   try {
@@ -887,6 +918,378 @@ $('#btnUnduhHtml').addEventListener('click', unduhHTML);
 
 $('#btnBantuan').addEventListener('click', () => $('#dlgBantuan').showModal());
 $('#btnTutupBantuan').addEventListener('click', () => $('#dlgBantuan').close());
+$('#btnSetelan').addEventListener('click', () => $('#dlgSetelan').showModal());
+$('#btnTutupSetelan').addEventListener('click', () => $('#dlgSetelan').close());
+$('#btnBuatKode').addEventListener('click', buatKodeSinkronBaru);
+$('#btnHubungkan').addEventListener('click', hubungkanSinkron);
+$('#btnLihatKode').addEventListener('click', () => {
+  kodeTersembunyi = !kodeTersembunyi;
+  perbaruiUISinkron();
+});
+$('#btnSalinKode').addEventListener('click', salinKodeSinkron);
+$('#btnSinkronSekarang').addEventListener('click', () => sinkronkan({ diam: false }));
+$('#btnSinkron').addEventListener('click', () => sinkronkan({ diam: false }));
+$('#btnMatikanSinkron').addEventListener('click', matikanSinkron);
+$('#btnAmbilAudio').addEventListener('click', ambilAudioKeSini);
+window.addEventListener('online', () => { if (sinkron) jadwalSinkron(500); });
+
+/* ---------------- Sinkron antar HP (enkripsi ujung ke ujung) ---------------- */
+
+const ALFABET_KODE = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const KUNCI_LOKAL = 'rekaman-sinkron-v1';
+const MAKS_AUDIO = 20 * 1024 * 1024;
+
+function normalKode(nilai) {
+  return String(nilai || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
+function rapikanKode(nilai) {
+  return normalKode(nilai).replace(/(.{4})(?=.)/g, '$1-');
+}
+
+function buatKodeBaru() {
+  const acak = new Uint8Array(24);
+  crypto.getRandomValues(acak);
+  let hasil = '';
+  for (let i = 0; i < acak.length; i++) hasil += ALFABET_KODE[acak[i] % 32];
+  return rapikanKode(hasil);
+}
+
+function hexDari(penyangga) {
+  return Array.from(new Uint8Array(penyangga))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+function b64(penyangga) {
+  const byte = new Uint8Array(penyangga);
+  let teks = '';
+  for (let i = 0; i < byte.length; i += 0x8000) {
+    teks += String.fromCharCode.apply(null, byte.subarray(i, i + 0x8000));
+  }
+  return btoa(teks);
+}
+
+function unb64(teks) {
+  const biner = atob(teks);
+  const byte = new Uint8Array(biner.length);
+  for (let i = 0; i < biner.length; i++) byte[i] = biner.charCodeAt(i);
+  return byte;
+}
+
+async function kunciSinkron(kode) {
+  const bersih = normalKode(kode);
+  const enc = new TextEncoder();
+  const idPenyangga = await crypto.subtle.digest('SHA-256', enc.encode('rekaman-id|' + bersih));
+  const kunciPenyangga = await crypto.subtle.digest('SHA-256', enc.encode('rekaman-kunci|' + bersih));
+  const kunci = await crypto.subtle.importKey('raw', kunciPenyangga, 'AES-GCM', false, ['encrypt', 'decrypt']);
+  return { id: hexDari(idPenyangga), kunci };
+}
+
+async function enkripsiSinkron(kunci, rekaman) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt(
+    { name: 'AES-GCM', iv },
+    kunci,
+    new TextEncoder().encode(JSON.stringify({ v: 1, rekaman }))
+  );
+  return b64(iv) + '.' + b64(ct);
+}
+
+async function dekripsiSinkron(kunci, blob) {
+  const bagian = String(blob).split('.');
+  if (bagian.length !== 2) throw new Error('format sinkron');
+  const teks = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(bagian[0]) }, kunci, unb64(bagian[1]));
+  const isi = JSON.parse(new TextDecoder().decode(teks));
+  return Array.isArray(isi && isi.rekaman) ? isi.rekaman : [];
+}
+
+function keCatatanJauh(r) {
+  const salinan = {};
+  ['id', 'judul', 'jenis', 'tanggal', 'tempat', 'catatan', 'durasi', 'mime',
+    'dibuat', 'diubah', 'dihapus', 'audioServer'].forEach((k) => {
+    if (r[k] !== undefined) salinan[k] = r[k];
+  });
+  return salinan;
+}
+
+function gabungRekaman(a, b) {
+  const peta = new Map();
+  for (const r of a.concat(b)) {
+    const ada = peta.get(r.id);
+    if (!ada) { peta.set(r.id, r); continue; }
+    const waktuAda = ada.dihapus || ada.diubah || '';
+    const waktuBaru = r.dihapus || r.diubah || '';
+    if (waktuBaru > waktuAda) peta.set(r.id, r);
+  }
+  return Array.from(peta.values());
+}
+
+async function panggilApi(jalur, isi) {
+  const res = await fetch(jalur, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(isi)
+  });
+  if (!res.ok) throw new Error('server ' + res.status);
+  return res.json();
+}
+
+async function unggahAudio(id, kunci, item) {
+  const data = await item.audio.arrayBuffer();
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, kunci, data);
+  const gabung = new Uint8Array(12 + ct.byteLength);
+  gabung.set(iv, 0);
+  gabung.set(new Uint8Array(ct), 12);
+  const res = await fetch(`/api/audio/${id}/${item.id}`, {
+    method: 'PUT',
+    headers: { 'content-type': 'application/octet-stream' },
+    body: gabung
+  });
+  if (!res.ok) throw new Error('unggah ' + res.status);
+}
+
+async function hapusAudioServer(id, item) {
+  const res = await fetch(`/api/audio/${id}/${item.id}`, { method: 'DELETE' });
+  if (!res.ok && res.status !== 404) throw new Error('hapus ' + res.status);
+}
+
+async function ambilAudioServer(kode, item) {
+  const { id, kunci } = await kunciSinkron(kode);
+  const res = await fetch(`/api/audio/${id}/${item.id}`);
+  if (!res.ok) throw new Error('unduh ' + res.status);
+  const buf = new Uint8Array(await res.arrayBuffer());
+  if (buf.length < 32) throw new Error('isi');
+  const iv = buf.slice(0, 12);
+  const ct = buf.slice(12);
+  const isi = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, kunci, ct);
+  return new Blob([isi], { type: item.mime || 'audio/webm' });
+}
+
+function simpanSinkronLokal() {
+  try {
+    if (sinkron) localStorage.setItem(KUNCI_LOKAL, JSON.stringify(sinkron));
+    else localStorage.removeItem(KUNCI_LOKAL);
+  } catch (e) { /* mode privat: abaikan */ }
+}
+
+function muatSinkronLokal() {
+  try {
+    const isi = JSON.parse(localStorage.getItem(KUNCI_LOKAL) || 'null');
+    sinkron = isi && typeof isi.kode === 'string'
+      ? { kode: isi.kode, terakhir: isi.terakhir || null }
+      : null;
+  } catch (e) {
+    sinkron = null;
+  }
+  perbaruiUISinkron();
+}
+
+function perbaruiUISinkron() {
+  const aktifSinkron = !!(sinkron && sinkron.kode);
+  $('#sinkronMati').hidden = aktifSinkron;
+  $('#sinkronHidup').hidden = !aktifSinkron;
+  $('#btnSinkron').hidden = !aktifSinkron;
+  if (!aktifSinkron) return;
+
+  $('#kodeTampil').textContent = kodeTersembunyi
+    ? '••••-••••-••••-••••-••••-••••'
+    : rapikanKode(sinkron.kode);
+  $('#btnLihatKode').textContent = kodeTersembunyi ? 'Tampilkan' : 'Sembunyikan';
+
+  $('#statusSinkron').textContent = sinkron.terakhir
+    ? 'Terakhir tersinkron: ' + new Date(sinkron.terakhir).toLocaleString('id-ID', {
+      day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'
+    })
+    : 'Belum pernah tersinkron.';
+}
+
+async function sinkronkan(opsi) {
+  const diam = !opsi || opsi.diam !== false;
+  if (!sinkron || !sinkron.kode || !db) {
+    if (!diam) toast('Sinkron belum diaktifkan.');
+    return { ok: false, alasan: 'nonaktif' };
+  }
+  if (sedangSinkron) return { ok: false, alasan: 'sibuk' };
+  sedangSinkron = true;
+  const statusAwal = $('#statusSinkron').textContent;
+  try {
+    const { id, kunci } = await kunciSinkron(sinkron.kode);
+    if (!diam) $('#statusSinkron').textContent = 'Menghubungi server…';
+
+    let jauh = [];
+    const dariServer = await panggilApi('/api/vault/ambil', { id });
+    if (dariServer.ada && dariServer.ct) jauh = await dekripsiSinkron(kunci, dariServer.ct);
+
+    const gabung = gabungRekaman(semua.map(keCatatanJauh), jauh);
+    const petaLokal = new Map(semua.map((r) => [r.id, r]));
+    let berubah = false;
+
+    for (const r of gabung) {
+      const lama = petaLokal.get(r.id);
+      const item = Object.assign({}, r, { audio: r.dihapus ? null : (lama && lama.audio) || null });
+      const sebelum = lama ? JSON.stringify(keCatatanJauh(lama)) : '';
+      if (JSON.stringify(r) !== sebelum) berubah = true;
+      await tulisItem(item);
+    }
+    if (berubah) await muatData();
+
+    // Rekaman yang belum ada di server diunggah (terenkripsi).
+    const perlu = semua.filter((r) => r.audio && !r.audioServer && r.audio.size <= MAKS_AUDIO);
+    let nomor = 0;
+    for (const r of perlu) {
+      nomor++;
+      if (!diam) $('#statusSinkron').textContent = `Mengunggah rekaman ${nomor} dari ${perlu.length}…`;
+      await unggahAudio(id, kunci, r);
+      r.audioServer = true;
+      r.diubah = new Date().toISOString();
+      await tulisItem(r);
+    }
+
+    // Rekaman milik catatan yang sudah dihapus dibersihkan dari server.
+    const bersihkan = semua.filter((r) => r.dihapus && r.audioServer);
+    for (const r of bersihkan) {
+      await hapusAudioServer(id, r);
+      r.audioServer = false;
+      await tulisItem(r);
+    }
+    if (perlu.length || bersihkan.length) await muatData();
+
+    const ct = await enkripsiSinkron(kunci, semua.map(keCatatanJauh));
+    await panggilApi('/api/vault/simpan', { id, ct, updatedAt: new Date().toISOString() });
+
+    sinkron.terakhir = new Date().toISOString();
+    simpanSinkronLokal();
+    perbaruiUISinkron();
+
+    if (!diam) toast(berubah ? 'Catatan dari HP lain sudah digabungkan.' : 'Sudah tersinkron.');
+    return { ok: true, berubah };
+  } catch (e) {
+    console.error('sinkron', e);
+    if (!diam) {
+      toast('Gagal sinkron. Periksa koneksi internet lalu coba lagi.');
+      $('#statusSinkron').textContent = statusAwal;
+    }
+    return { ok: false, alasan: 'galat' };
+  } finally {
+    sedangSinkron = false;
+  }
+}
+
+function jadwalSinkron(jeda) {
+  if (!sinkron || !sinkron.kode || !db) return;
+  if (Date.now() - upayaSinkronTerakhir < 15000) return;
+  upayaSinkronTerakhir = Date.now();
+  clearTimeout(timerSinkron);
+  timerSinkron = setTimeout(() => { sinkronkan({ diam: true }); }, typeof jeda === 'number' ? jeda : 1200);
+}
+
+async function buatKodeSinkronBaru() {
+  if (sinkron) return;
+  const ya = confirm('Aktifkan sinkron? Saya akan membuat Kode Sinkron. Rekaman dan catatan di perangkat ini akan diunggah dalam bentuk terenkripsi. Simpan kodenya baik-baik: kode itu dipakai untuk membuka di perangkat lain.');
+  if (!ya) return;
+  sinkron = { kode: buatKodeBaru(), terakhir: null };
+  kodeTersembunyi = false;
+  simpanSinkronLokal();
+  perbaruiUISinkron();
+  const hasil = await sinkronkan({ diam: true });
+  toast(hasil.ok
+    ? 'Sinkron aktif. Salin Kode Sinkron dan simpan di tempat aman.'
+    : 'Kode dibuat, tetapi unggahan pertama gagal. Coba tekan Sinkron sekarang.');
+}
+
+async function hubungkanSinkron() {
+  const err = $('#errSinkron');
+  err.textContent = '';
+  const kode = normalKode($('#fKodeHubung').value);
+  if (kode.length !== 24) {
+    err.textContent = 'Kode Sinkron terdiri dari 24 huruf/angka (6 kelompok).';
+    return;
+  }
+  const tombol = $('#btnHubungkan');
+  tombol.disabled = true;
+  tombol.textContent = 'Menghubungkan…';
+  try {
+    const { id, kunci } = await kunciSinkron(kode);
+    const dariServer = await panggilApi('/api/vault/ambil', { id });
+    if (!dariServer.ada) {
+      err.textContent = 'Kode tidak ditemukan. Aktifkan sinkron dulu di perangkat pertama, lalu salin kodenya.';
+      return;
+    }
+    let jauh;
+    try {
+      jauh = await dekripsiSinkron(kunci, dariServer.ct);
+    } catch (e) {
+      err.textContent = 'Kode tidak cocok dengan data yang tersimpan.';
+      return;
+    }
+    const jumlah = jauh.filter((r) => !r.dihapus).length;
+    const ya = confirm(`Ditemukan ${jumlah} catatan pada kode itu. Catatan dan rekaman dari kedua perangkat akan digabungkan — tidak ada yang dihapus.`);
+    if (!ya) return;
+
+    sinkron = { kode: rapikanKode(kode), terakhir: null };
+    kodeTersembunyi = true;
+    simpanSinkronLokal();
+    perbaruiUISinkron();
+    await sinkronkan({ diam: true });
+    await muatData();
+    $('#fKodeHubung').value = '';
+    toast('Terhubung. Catatan dari kedua perangkat sudah digabung.');
+  } catch (e) {
+    console.error(e);
+    err.textContent = 'Gagal menghubungkan. Periksa koneksi internet lalu coba lagi.';
+  } finally {
+    tombol.disabled = false;
+    tombol.textContent = 'Hubungkan ke rekaman itu';
+  }
+}
+
+async function salinKodeSinkron() {
+  if (!sinkron) return;
+  try {
+    await navigator.clipboard.writeText(rapikanKode(sinkron.kode));
+    toast('Kode Sinkron disalin.');
+  } catch (e) {
+    kodeTersembunyi = false;
+    perbaruiUISinkron();
+    toast('Kode ditampilkan. Salin secara manual.');
+  }
+}
+
+async function matikanSinkron() {
+  if (!sinkron) return;
+  const ya = confirm('Matikan sinkron di perangkat ini? Catatan tetap ada, tetapi tidak lagi diperbarui dari perangkat lain. Data di server tidak dihapus.');
+  if (!ya) return;
+  sinkron = null;
+  kodeTersembunyi = true;
+  simpanSinkronLokal();
+  perbaruiUISinkron();
+  toast('Sinkron dimatikan di perangkat ini.');
+}
+
+async function ambilAudioKeSini() {
+  const item = semua.find((x) => x.id === idDetail);
+  if (!item || !sinkron) return;
+  const tombol = $('#btnAmbilAudio');
+  tombol.disabled = true;
+  tombol.textContent = 'Mengunduh…';
+  try {
+    const blob = await ambilAudioServer(sinkron.kode, item);
+    item.audio = blob;
+    if (blob.type) item.mime = blob.type;
+    await tulisItem(item);
+    await muatData();
+    bukaDetail(item.id);
+    toast('Rekaman sudah diunduh ke perangkat ini.');
+  } catch (e) {
+    console.error(e);
+    toast('Rekaman gagal diunduh. Periksa koneksi lalu coba lagi.');
+  } finally {
+    tombol.disabled = false;
+    tombol.textContent = '⬇️ Ambil rekaman ke HP ini';
+  }
+}
 
 window.addEventListener('beforeunload', (ev) => {
   if (merekam) {

@@ -182,6 +182,17 @@ input,select,textarea{font:inherit;color:inherit}
 .sheet-actions{display:flex;align-items:center;gap:8px;margin-top:4px}
 .spacer{flex:1}
 
+/* ---------- Pengaturan & sinkron ---------- */
+.set-section{border-top:1px solid var(--line);padding-top:16px;display:flex;flex-direction:column;gap:11px}
+.set-section:first-of-type{border-top:none;padding-top:4px}
+.set-section h3{font-size:13px;font-weight:800;color:var(--navy);letter-spacing:.4px;text-transform:uppercase}
+.sinkron-mati{display:flex;flex-direction:column;gap:10px}
+.kode-box{background:#f6f9fd;border:1px dashed #c7d6ea;border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.kode-label{font-size:10.5px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:var(--muted)}
+.kode-nilai{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:14.5px;letter-spacing:1px;color:var(--navy);word-break:break-all;line-height:1.4}
+.kode-aksi{display:flex;gap:8px;flex-wrap:wrap}
+.kode-aksi .btn{padding:7px 12px;min-height:36px;font-size:12.5px}
+
 /* ---------- Ringkasan ---------- */
 .ringkas-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 .stat-card{

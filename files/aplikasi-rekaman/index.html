@@ -28,7 +28,9 @@
       </div>
     </div>
     <div class="topbar-actions">
+      <button id="btnSinkron" class="icon-btn" type="button" title="Sinkron sekarang" aria-label="Sinkron sekarang" hidden>☁️</button>
       <button id="btnBantuan" class="icon-btn" type="button" title="Cara pakai" aria-label="Cara pakai">?</button>
+      <button id="btnSetelan" class="icon-btn" type="button" title="Pengaturan &amp; sinkron" aria-label="Pengaturan dan sinkron">⚙️</button>
     </div>
   </div>
   <div class="ruang" role="tablist" aria-label="Menu aplikasi">
@@ -198,6 +200,13 @@
       </div>
     </div>
 
+    <div class="pemutar" id="kotakAudioLain" hidden>
+      <span class="pemutar-info" id="infoAudioLain">Rekaman suara catatan ini tersimpan di perangkat lain.</span>
+      <div class="pemutar-aksi">
+        <button type="button" class="btn btn-ghost" id="btnAmbilAudio">⬇️ Ambil rekaman ke HP ini</button>
+      </div>
+    </div>
+
     <label class="field">
       <span>Judul catatan *</span>
       <input id="eJudul" maxlength="120">
@@ -243,6 +252,53 @@
       <li><strong>Ubah jadi laporan.</strong> Buka tab Laporan, pilih periode, tekan <em>Buat laporan</em>. Laporan bisa dicetak atau disimpan sebagai PDF.</li>
     </ol>
     <p class="set-desc">Semua rekaman dan catatan disimpan di HP/laptop ini saja, tidak dikirim ke internet. Agar tidak hilang, unduh rekaman penting lewat tombol <em>Unduh rekaman</em> di tiap catatan.</p>
+  </div>
+</dialog>
+
+<!-- ================= PENGATURAN & SINKRON ================= -->
+<dialog id="dlgSetelan" class="sheet" aria-labelledby="sJudul">
+  <div class="sheet-form">
+    <div class="sheet-head">
+      <h2 id="sJudul">Pengaturan</h2>
+      <button type="button" class="icon-btn icon-btn-dark" id="btnTutupSetelan" aria-label="Tutup">✕</button>
+    </div>
+
+    <section class="set-section">
+      <h3>Sinkron antar HP</h3>
+      <p class="set-desc">Buka rekaman dan laporan yang sama di HP lain. Rekaman dienkripsi dulu di HP Anda sebelum dikirim, dan hanya bisa dibuka dengan Kode Sinkron — server tidak bisa membaca isi rekaman maupun catatan.</p>
+
+      <div id="sinkronMati" class="sinkron-mati">
+        <button type="button" class="btn btn-primary btn-block" id="btnBuatKode">Aktifkan sinkron — buat kode</button>
+        <p class="set-desc set-note">Sudah mengaktifkannya di HP pertama?</p>
+        <label class="field">
+          <span>Kode Sinkron dari HP lain</span>
+          <input id="fKodeHubung" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX" autocomplete="off" spellcheck="false" autocapitalize="characters">
+        </label>
+        <button type="button" class="btn btn-ghost btn-block" id="btnHubungkan">Hubungkan ke rekaman itu</button>
+        <p class="form-err" id="errSinkron" role="alert"></p>
+      </div>
+
+      <div id="sinkronHidup" hidden>
+        <div class="kode-box">
+          <span class="kode-label">Kode Sinkron Anda</span>
+          <code id="kodeTampil" class="kode-nilai">••••-••••-••••-••••-••••-••••</code>
+          <div class="kode-aksi">
+            <button type="button" class="btn btn-ghost" id="btnLihatKode">Tampilkan</button>
+            <button type="button" class="btn btn-ghost" id="btnSalinKode">Salin</button>
+          </div>
+        </div>
+        <p class="set-desc" id="statusSinkron">Belum pernah tersinkron.</p>
+        <button type="button" class="btn btn-primary btn-block" id="btnSinkronSekarang">Sinkron sekarang</button>
+        <button type="button" class="btn btn-ghost btn-block" id="btnMatikanSinkron">Matikan sinkron di HP ini</button>
+      </div>
+
+      <p class="set-note">Rekaman suara ikut diunggah dalam bentuk terenkripsi (maksimal 20 MB per rekaman). Bila internet lambat, biarkan aplikasi terbuka sampai status berubah menjadi “Terakhir tersinkron”.</p>
+    </section>
+
+    <section class="set-section">
+      <h3>Penyimpanan</h3>
+      <p class="set-desc">Rekaman dan catatan disimpan di perangkat ini. Sinkron hanya menyalin salinan terenkripsi agar bisa dibuka di perangkat Anda yang lain.</p>
+    </section>
   </div>
 </dialog>
 
