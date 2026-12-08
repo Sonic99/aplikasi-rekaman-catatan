@@ -11,6 +11,7 @@ const JENIS = ['Rapat', 'Kantor', 'Warga', 'Pribadi', 'Lainnya'];
 const DB_NAMA = 'rekaman-notes';
 const DB_VERSI = 1;
 const TOKO = 'rekaman';
+const VERSI_APLIKASI = '1.4.1';   // ditampilkan di halaman Pengaturan
 
 const $ = (s, akar = document) => akar.querySelector(s);
 const $$ = (s, akar = document) => Array.from(akar.querySelectorAll(s));
@@ -1320,6 +1321,8 @@ function pindahTab(nama) {
 async function mulai() {
   const d = new Date();
   $('#tglHariIni').textContent = `${d.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}`;
+  const infoVersi = $('#infoVersi');
+  if (infoVersi) infoVersi.textContent = 'v' + VERSI_APLIKASI;
 
   siapkanGelombang();
   isiPilihanJenis($('#fJenis'), false);

@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE = 'rekaman-laporan-v1';
+const CACHE = 'rekaman-laporan-v1.4.1';
 const ASET = [
   './',
   './index.html',
