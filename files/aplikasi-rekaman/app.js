@@ -995,9 +995,77 @@ function unduhHTML(opsi) {
     .lap-ttd div{text-align:center;font-size:11.5px;min-width:210px}
     .lap-ttd .garis{height:64px}
     .lap-ttd .nama{border-top:1px solid #9fb0c8;padding-top:4px;font-weight:700}
-    @media print{body{background:#fff;padding:0}.kertas{box-shadow:none;padding:0}}
+    /* Di layar HP tabel disusun sebagai kartu agar tidak terpotong */
+    @media screen and (max-width:560px){
+      .kertas{padding:16px;border-radius:14px}
+      .lap-judul{font-size:13.5px;line-height:1.4}
+      .lap-ringkas{grid-template-columns:1fr}
+      .lap-ringkas div{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px}
+      .lap-ringkas span{font-size:9.5px;margin:0}
+      .lap-ringkas strong{font-size:14px}
+      table.lap-tabel{display:block;width:100%}
+      table.lap-tabel thead{display:none}
+      table.lap-tabel tbody{display:flex;flex-direction:column;gap:8px}
+      table.lap-tabel tr{display:block;border:1px solid #dbe4f0;border-radius:10px;padding:8px 10px;background:#fbfcfe}
+      table.lap-tabel td{display:flex;gap:10px;border:none;padding:3px 0;font-size:11.5px;line-height:1.45}
+      table.lap-tabel td::before{content:attr(data-label);flex:0 0 78px;font-size:9.5px;font-weight:700;letter-spacing:.3px;text-transform:uppercase;color:#6b7a92;padding-top:2px}
+      table.lap-tabel td[data-label="No"]{display:none}
+      .lap-lampiran{padding:10px}
+    }
+    /* Lembar bercetak: tiap halaman punya kaki sendiri (keterangan + nomor) */
+    #lapisanCetak{position:fixed;left:-20000px;top:0;width:182mm;visibility:hidden}
+    #lapisanCetak .lembar{height:266.5mm;display:flex;flex-direction:column;overflow:hidden}
+    #lapisanCetak .lembar-isi{flex:1 1 auto;overflow:hidden;font-size:11px;line-height:1.55}
+    #lapisanCetak .lembar-kaki{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-top:3mm;padding-top:2mm;border-top:1px solid #c3ccd9;font-size:8.6px;line-height:1.35;color:#5c6b84}
+    #lapisanCetak .lembar-kaki span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    #lapisanCetak .lembar-kaki span:last-child{flex:0 0 auto;font-weight:700;color:#0f2c5c}
+    #lapisanCetak .lap-judul{font-size:14px}
+    #lapisanCetak table.lap-tabel{display:table;width:100%;table-layout:fixed;border-collapse:collapse;font-size:9.8px}
+    #lapisanCetak table.lap-tabel thead{display:table-header-group}
+    #lapisanCetak table.lap-tabel tbody{display:table-row-group}
+    #lapisanCetak table.lap-tabel tr{display:table-row}
+    #lapisanCetak table.lap-tabel th,#lapisanCetak table.lap-tabel td{display:table-cell;border:1px solid #9aa7b8;padding:5px 6px;font-size:9.8px;line-height:1.45;text-align:left;vertical-align:top}
+    #lapisanCetak table.lap-tabel th{background:#eef1f5;color:#0f2c5c}
+    #lapisanCetak .lap-ringkas{grid-template-columns:repeat(3,1fr)}
+    #lapisanCetak .lap-ringkas div{display:block;background:#f7f9fc;border-color:#b9c3d1}
+    #lapisanCetak .lap-lampiran{background:#fff}
+    #lapisanCetak .lap-kop img{width:38px;height:38px}
+    html.cetak-ios #lapisanCetak{width:178mm}
+    html.cetak-ios #lapisanCetak .lembar{height:252mm}
+    @media print{
+      @page{size:A4;margin:15mm 14mm}
+      @supports (-webkit-touch-callout:none){@page{size:A4;margin:10mm}}
+      body{background:#fff;padding:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+      body > .kertas{display:none !important}
+      #lapisanCetak{display:block !important;position:static;left:auto;top:auto;visibility:visible;width:auto}
+      #lapisanCetak .lembar{break-after:page;page-break-after:always}
+      #lapisanCetak .lembar:last-child{break-after:auto;page-break-after:auto}
+      html.cetak-gagal body > .kertas{display:block !important}
+      html.cetak-gagal #lapisanCetak{display:none !important}
+    }
   `;
-  const dokumen = `<!doctype html><html lang="id"><head><meta charset="utf-8"><title>${esc($('#lapJudul').value.trim() || 'Laporan')}</title><style>${gaya}</style></head><body>${htmlLaporan}</body></html>`;
+
+  /* Nomor halaman disusun saat file HTML dibuka, memakai fungsi paginasi yang
+     sama dengan cetak langsung. Bila gagal, laporan tetap tercetak utuh. */
+  const kaki = `Rekaman & Laporan · ${($('#lapJudul').value.trim() || 'Laporan').slice(0, 60)} · dicetak ${tanggalIndo(hariIniISO(), true)}`;
+  const skrip = '(function(){'
+    + 'var paginasi=' + paginasiLembar.toString() + ';'
+    + 'var ua=navigator.userAgent||"";'
+    + 'var ios=/iP(hone|ad|od)/.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1);'
+    + 'if(ios)document.documentElement.className="cetak-ios";'
+    + 'function siapkan(){'
+    + 'var lapisan=document.getElementById("lapisanCetak");'
+    + 'var asli=document.querySelector("body > .kertas");'
+    + 'if(!lapisan||!asli)return;'
+    + 'lapisan.appendChild(asli.cloneNode(true));'
+    + 'try{paginasi(lapisan,' + JSON.stringify(kaki) + ');}'
+    + 'catch(e){lapisan.innerHTML="";document.documentElement.className+=" cetak-gagal";}'
+    + '}'
+    + 'if(document.readyState==="complete")setTimeout(siapkan,80);'
+    + 'else window.addEventListener("load",function(){setTimeout(siapkan,80);});'
+    + '})();';
+
+  const dokumen = `<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc($('#lapJudul').value.trim() || 'Laporan')}</title><style>${gaya}</style></head><body>${htmlLaporan}<div id="lapisanCetak" aria-hidden="true"></div><script>${skrip}<\/script></body></html>`;
   const alamat = URL.createObjectURL(new Blob([dokumen], { type: 'text/html;charset=utf-8' }));
   if (opsi && opsi.buka === true) {
     const jendela = window.open(alamat, '_blank');
