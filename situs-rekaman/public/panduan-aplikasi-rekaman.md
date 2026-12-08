@@ -1,0 +1,103 @@
+# Panduan Coba Aplikasi Rekaman di HP
+
+Langkah singkat untuk mencoba fitur utama: merekam, menandai lokasi, mengirim ke WhatsApp, dan mencetak laporan.
+
+**Alamat aplikasi:** https://rekaman-dan-laporan-otq0oc.freebuff.site
+
+## Sebelum mulai
+
+1. Buka alamat di atas memakai **Safari** (iPhone) atau **Chrome** (Android).
+2. Tambahkan ke layar utama supaya mudah dibuka lagi:
+   - **iPhone:** tombol Bagikan → *Add to Home Screen* / *Tambah ke Layar Utama*.
+   - **Android:** menu tiga titik → *Add to Home screen* / *Tambahkan ke layar utama*.
+3. Saat pertama kali dipakai, akan muncul dua pertanyaan izin. Pilih **Izinkan**:
+   - **Mikrofon** — agar bisa merekam.
+   - **Lokasi** — agar lokasi rekaman tercatat.
+
+## 1. Merekam dan menyimpan catatan
+
+1. Buka tab **Rekam**, lalu tekan tombol mikrofon besar.
+2. Bicara seperti biasa. Tekan **⏸** untuk jeda, **⏹** untuk berhenti.
+3. Setelah berhenti, muncul kolom isian:
+   - **Judul catatan** (wajib) — misalnya "Rapat koordinasi RT 03".
+   - **Jenis**, **Tanggal**, **Tempat/narasumber**, dan **Isi catatan**.
+4. Tekan **Simpan catatan**. Rekaman suara ikut tersimpan.
+
+> Catatan tersimpan di HP Anda sendiri, bukan di server. Untuk catatan yang sudah ada tanpa merekam, pakai tombol **＋ Catatan tanpa rekaman**.
+
+## 2. Menandai lokasi
+
+**Otomatis:** saat Anda menekan tombol rekam dan mengizinkan akses lokasi, titik lokasi ikut tersimpan bersama rekaman.
+
+**Manual (untuk catatan lama atau lokasi yang salah):**
+
+1. Buka tab **Catatan**, lalu ketuk catatan yang dituju.
+2. Di panel **Lokasi rekaman**, tekan **📍 Tandai lokasi** (atau **Perbarui lokasi**).
+3. Tunggu beberapa detik. Muncul nama tempat, misalnya *Genteng, Surabaya, Indonesia*, plus koordinat dan ketelitiannya.
+4. Gunakan **🗺️ Buka peta** untuk melihat titiknya di Google Maps, atau **Hapus lokasi** untuk membuangnya.
+
+> Nama tempat dicari lewat internet. Bila sedang offline, yang tampil hanya koordinat — tidak masalah, catatan tetap tersimpan.
+
+## 3. Mengirim ke WhatsApp
+
+**A. Ringkasan laporan (teks)**
+
+1. Buka tab **Laporan**, isi tanggal awal–akhir dan judul laporan.
+2. Tekan **Buat laporan**.
+3. Tekan **💬 Kirim ringkasan ke WhatsApp**.
+4. WhatsApp terbuka dengan pesan yang sudah terisi. Pilih kontak atau grup, lalu tekan kirim.
+
+**B. Rekaman suaranya (berkas audio)**
+
+1. Buka tab **Catatan**, ketuk catatan yang punya rekaman.
+2. Di kotak pemutar suara, tekan **💬 Kirim rekaman ke WhatsApp**.
+3. Muncul menu bagikan HP — pilih **WhatsApp**, lalu pilih kontak dan kirim.
+
+> Rekaman dari HP Android disimpan sebagai berkas WebM. WhatsApp tidak bisa memutar berkas itu, jadi aplikasi mengubahnya sendiri menjadi OGG lebih dulu (biasanya kurang dari satu detik). Keterangan catatan ikut disalin, supaya bisa ditempel sebagai pesan setelah rekaman terkirim.
+
+> Bila HP tidak menampilkan menu bagikan, aplikasi menyimpan berkas **.ogg** yang sudah siap WhatsApp (bukan berkas WebM). Buka WhatsApp, tekan **Lampiran → Audio**, lalu pilih berkas itu.
+
+> Di laptop/komputer, tombol ini mengunduh berkas rekaman lebih dulu; lampirkan lewat **Lampiran → Dokumen** di WhatsApp.
+
+## 4. Mencetak laporan
+
+1. Buka tab **Laporan**, lalu tekan **Buat laporan**.
+2. Tekan **🖨️ Cetak / simpan PDF**.
+3. Pilih cara mencetak:
+   - **iPhone:** pada jendela cetak, pilih printer, atau pilih *Simpan ke File* / *Save to Files* untuk menyimpan PDF.
+   - **Android:** pilih printer, atau *Save as PDF*.
+4. Ingin mencetak nanti? Tekan **⬇️ Unduh laporan (.html)** — file itu bisa dibuka kapan saja di browser, dan saat dicetak sudah lengkap dengan nomor halaman serta keterangan kecil di kaki halaman.
+
+> Jika aplikasi dibuka dari ikon di layar utama iPhone, tombol cetak akan membuka laporan di tab Safari. Di sana tekan tombol Bagikan → **Cetak**.
+
+## Kalau ada kendala
+
+| Yang terjadi | Yang bisa dilakukan |
+| --- | --- |
+| Tombol rekam tidak berbunyi | Periksa izin mikrofon: iPhone *Pengaturan → Safari → Mikrofon*; Android *Setelan situs → Mikrofon* |
+| Lokasi tidak muncul | Periksa izin lokasi di pengaturan situs, lalu tekan **Tandai lokasi** lagi |
+| Nama tempat tidak muncul | Biasanya karena tidak ada internet. Koordinat tetap tersimpan; coba **Perbarui lokasi** saat online |
+| WhatsApp tidak terbuka | Pastikan WhatsApp terpasang dan sudah login; bila dari laptop, pakai WhatsApp Web |
+| Laporan tidak bisa dicetak | Dari ikon Home Screen iPhone, cetak dari tab Safari yang terbuka, atau pakai **Unduh laporan (.html)** |
+
+## Bantuan AI (rekaman jadi teks, terjemah, laporan)
+
+1. Buka tab **Catatan**, lalu ketuk salah satu catatan.
+2. Gulir ke bawah dan buka bagian **✨ Olah dengan AI**.
+3. Bila catatan punya rekaman, pilih **Bahasa di dalam rekaman** lalu tekan **🎧 Ubah rekaman jadi teks**. Hasilnya masuk ke kotak *Teks yang diolah*.
+4. Pilih **Yang dilakukan AI**:
+   - *Rapikan jadi bahasa yang mudah dipahami* — teks yang berantakan dirapikan tanpa menambah fakta baru.
+   - *Susun jadi laporan* — dibuat bagian Ringkasan, Poin-poin penting, Keputusan, dan Tindak lanjut.
+   - *Terjemahkan* — pilih bahasa tujuan (Inggris, Indonesia, Arab, Mandarin, Jepang).
+5. Tekan **✨ Jalankan AI**, lalu periksa hasilnya.
+6. Pilih salah satu: **Ganti isi catatan** (lalu tekan Simpan), **Simpan sebagai catatan baru** (catatan baru berakhiran “— laporan AI”, langsung terlihat di tab Laporan), atau **Salin hasil**.
+
+Catatan: fitur ini butuh koneksi internet dan kunci layanan AI yang dipasang admin di server. Bila muncul pesan *“Fitur AI belum diaktifkan”*, hubungi admin.
+
+## Tips cadangan
+
+- Buka **⚙️ Pengaturan** → **Cadangan ke satu berkas**, lalu tekan **💾 Cadangkan semua catatan & rekaman**. Semua catatan beserta rekaman suaranya disimpan menjadi satu berkas `cadangan-rekaman-<tanggal>.json`.
+- Simpan berkas itu di luar HP: Google Drive, kartu memori, atau kirim ke diri sendiri lewat WhatsApp/email. Satu berkas itu cukup untuk memulihkan semuanya bila HP hilang atau berganti.
+- Di HP baru: pasang aplikasi, buka **⚙️ Pengaturan** → **Cadangan ke satu berkas**, pilih berkas cadangan tadi pada kolom **Berkas cadangan (.json)**, lalu setujui. Catatan lama di HP baru tidak dihapus — keduanya digabung.
+- Bila memakai beberapa HP, **Sinkron antar HP** dengan **Kode Sinkron** tetap berguna untuk pembaruan harian. Cadangan satu berkas dipakai sebagai salinan aman jangka panjang.
+- Unduh rekaman penting lewat tombol **⬇️ Unduh rekaman** di tiap catatan bila ingin berkas audionya terpisah.

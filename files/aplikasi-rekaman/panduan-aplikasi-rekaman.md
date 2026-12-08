@@ -55,6 +55,8 @@ Langkah singkat untuk mencoba fitur utama: merekam, menandai lokasi, mengirim ke
 
 > Rekaman dari HP Android disimpan sebagai berkas WebM. WhatsApp tidak bisa memutar berkas itu, jadi aplikasi mengubahnya sendiri menjadi OGG lebih dulu (biasanya kurang dari satu detik). Keterangan catatan ikut disalin, supaya bisa ditempel sebagai pesan setelah rekaman terkirim.
 
+> Bila HP tidak menampilkan menu bagikan, aplikasi menyimpan berkas **.ogg** yang sudah siap WhatsApp (bukan berkas WebM). Buka WhatsApp, tekan **Lampiran → Audio**, lalu pilih berkas itu.
+
 > Di laptop/komputer, tombol ini mengunduh berkas rekaman lebih dulu; lampirkan lewat **Lampiran → Dokumen** di WhatsApp.
 
 ## 4. Mencetak laporan

@@ -11,7 +11,7 @@ const JENIS = ['Rapat', 'Kantor', 'Warga', 'Pribadi', 'Lainnya'];
 const DB_NAMA = 'rekaman-notes';
 const DB_VERSI = 1;
 const TOKO = 'rekaman';
-const VERSI_APLIKASI = '1.6.1';   // ditampilkan di halaman Pengaturan
+const VERSI_APLIKASI = '1.6.2';   // ditampilkan di halaman Pengaturan
 
 const $ = (s, akar = document) => akar.querySelector(s);
 const $$ = (s, akar = document) => Array.from(akar.querySelectorAll(s));
@@ -989,37 +989,118 @@ function bacaWebmOpus(buf) {
     if (codec === 'A_OPUS' && privat && privat.length >= 19) opusHead = privat;
   };
 
-  const bacaCluster = (awal, akhir) => {
-    isiEbml(buf, awal, akhir, (id, a, b) => {
-      if (id === 0xa3) {
-        const track = bacaUkuranEbml(buf, a);
-        if (!track) return true;
-        let pos = a + track.panjang;
-        if (pos + 3 > b) return true;
-        const bendera = buf[pos + 2];
-        if (bendera & 0x06) return true;             // ada lacing: lewati
-        const data = buf.slice(pos + 3, b);
-        if (data.length) paket.push(data);
+  /* Satu blok (SimpleBlock atau Block) bisa berisi satu atau beberapa paket. */
+  const bacaBlok = (a, b) => {
+    const track = bacaUkuranEbml(buf, a);
+    if (!track) return;
+    let pos = a + track.panjang;
+    if (pos + 3 > b) return;
+    const bendera = buf[pos + 2];
+    pos += 3;
+    const lacing = (bendera & 0x06) >> 1;
+    const ukuran = [];
+
+    if (lacing === 0) {
+      if (b < pos) return;
+      ukuran.push(b - pos);
+    } else {
+      if (pos >= b) return;
+      const jumlah = buf[pos] + 1;
+      pos += 1;
+      if (lacing === 1) {                       // Xiph
+        for (let i = 0; i < jumlah - 1; i++) {
+          let n = 0, x;
+          do { if (pos >= b) return; x = buf[pos++]; n += x; } while (x === 255);
+          ukuran.push(n);
+        }
+      } else if (lacing === 2) {                // ukuran sama
+        const sisa = b - pos;
+        const dasar = Math.floor(sisa / jumlah);
+        for (let i = 0; i < jumlah; i++) {
+          ukuran.push(i === jumlah - 1 ? sisa - dasar * (jumlah - 1) : dasar);
+        }
+      } else {                                  // EBML
+        let sebelum = 0;
+        for (let i = 0; i < jumlah - 1; i++) {
+          const v = bacaUkuranEbml(buf, pos);
+          if (!v) return;
+          pos += v.panjang;
+          const n = i === 0 ? v.nilai : sebelum + v.nilai - (Math.pow(2, 7 * v.panjang - 1) - 1);
+          ukuran.push(n);
+          sebelum = n;
+        }
       }
-      return true;
+      if (lacing !== 2) {
+        const terpakai = ukuran.reduce((s, n) => s + n, 0);
+        ukuran.push(b - pos - terpakai);
+      }
+    }
+
+    let q = pos;
+    ukuran.forEach((n) => {
+      if (n < 0 || q + n > b) return;
+      const data = buf.slice(q, q + n);
+      if (data.length) paket.push(data);
+      q += n;
     });
   };
 
-  isiEbml(buf, 0, buf.length, (id, a, b) => {
-    if (id === 0x18538067) {
-      isiEbml(buf, a, b, (id2, a2, b2) => {
-        if (id2 === 0x1654ae6b) isiEbml(buf, a2, b2, (id3, a3, b3) => {
+  /* Telusuri isi satu klaster. Klaster berikutnya (0x1F43B675) menandakan akhir
+     klaster ini; posisinya dikembalikan. Klaster dari Chrome berukuran "tak
+     tentu", jadi batasnya adalah akhir berkas. */
+  const telusuriKlaster = (awal, batas) => {
+    let pos = awal;
+    while (pos < batas) {
+      const id = bacaIdEbml(buf, pos);
+      if (!id) return batas;
+      const uk = bacaUkuranEbml(buf, pos + id.panjang);
+      if (!uk) return batas;
+      const isiAwal = pos + id.panjang + uk.panjang;
+      if (id.id === 0x1f43b675) return pos;
+      const isiAkhir = uk.takTentu ? batas : Math.min(batas, isiAwal + uk.nilai);
+      if (id.id === 0xa3) bacaBlok(isiAwal, isiAkhir);
+      else if (id.id === 0xa0) {
+        isiEbml(buf, isiAwal, isiAkhir, (id2, a2, b2) => {
+          if (id2 === 0xa1) bacaBlok(a2, b2);
+          return true;
+        });
+      }
+      if (uk.takTentu) return isiAkhir;
+      pos = isiAkhir;
+    }
+    return batas;
+  };
+
+  /* Telusuri isi Segment: ambil Tracks, lalu semua klaster sampai habis. */
+  const isiSegment = (awal, akhir) => {
+    let pos = awal;
+    while (pos < akhir) {
+      const id = bacaIdEbml(buf, pos);
+      if (!id) return;
+      const uk = bacaUkuranEbml(buf, pos + id.panjang);
+      if (!uk) return;
+      const isiAwal = pos + id.panjang + uk.panjang;
+      const isiAkhir = uk.takTentu ? akhir : Math.min(akhir, isiAwal + uk.nilai);
+      if (id.id === 0x1654ae6b) {
+        isiEbml(buf, isiAwal, isiAkhir, (id3, a3, b3) => {
           if (id3 === 0xae) bacaTrack(a3, b3);
           return true;
         });
-        if (id2 === 0x1f43b675) bacaCluster(a2, b2);
-        return true;
-      });
-      return false;
+      } else if (id.id === 0x1f43b675) {
+        pos = telusuriKlaster(isiAwal, isiAkhir);
+        continue;
+      }
+      pos = isiAkhir;
+      if (uk.takTentu) return;
     }
+  };
+
+  isiEbml(buf, 0, buf.length, (id, a, b) => {
+    if (id === 0x18538067) { isiSegment(a, b); return false; }
     return true;
   });
 
+  if (!opusHead && paket.length) opusHead = paketOpusHead();
   if (!opusHead || !paket.length) return null;
   return { opusHead, paket, contoh: paket.map(contohPaketOpus) };
 }
@@ -1077,44 +1158,58 @@ function tipeTanpaCodec(mime, cadangan) {
   return dasar || cadangan;
 }
 
+/* Simpan berkas ke folder unduhan HP/laptop. */
+function simpanBerkas(berkas, nama) {
+  const tautan = document.createElement('a');
+  tautan.href = URL.createObjectURL(berkas);
+  tautan.download = nama;
+  document.body.appendChild(tautan);
+  tautan.click();
+  tautan.remove();
+  setTimeout(() => URL.revokeObjectURL(tautan.href), 4000);
+}
+
 /* Kirim berkas rekaman lewat menu bagikan HP: penerima bisa langsung
-   memutarnya dari WhatsApp. Di perangkat tanpa dukungan bagikan berkas,
-   rekaman diunduh dulu lalu dilampirkan manual. */
+   memutarnya dari WhatsApp. Bila menu bagikan tidak tersedia, berkas yang
+   SUDAH siap WhatsApp (.ogg atau .m4a) disimpan dulu, bukan berkas WebM. */
 async function kirimAudioWA() {
   const item = semua.find((x) => x.id === idDetail);
   const isi = blobAudio(item);
   if (!item || !isi) { toast('Catatan ini tidak punya rekaman.'); return; }
-  if (navigator.share === undefined) {
-    await unduhAudio();
-    toast('Rekaman diunduh. Di WhatsApp, ketuk Lampiran → Dokumen/Audio untuk mengirimnya.');
-    return;
-  }
 
   const keterangan = [`${item.judul || 'Rekaman'} — ${tanggalIndo(item.tanggal, true)}`,
     item.tempat ? `Tempat: ${item.tempat}` : '',
     ringkas(item.catatan, 200)].filter(Boolean).join('\n');
 
   const mimeAsli = tipeTanpaCodec(item.mime || isi.type, 'audio/webm');
+  const dasar = `${slug(item.judul)}-${item.tanggal || 'rekaman'}`;
   let berkas = null;
 
   if (formatWaSiap(mimeAsli)) {
-    try { berkas = new File([isi], `${slug(item.judul)}-${item.tanggal || 'rekaman'}.${ekstensiAudio(mimeAsli)}`, { type: mimeAsli }); } catch (e) { berkas = null; }
+    try { berkas = new File([isi], `${dasar}.${ekstensiAudio(mimeAsli)}`, { type: mimeAsli }); } catch (e) { berkas = null; }
   } else {
     toast('Menyiapkan rekaman untuk WhatsApp…');
     const ogg = await ubahKeOggOpus(isi);
     if (ogg) {
-      try { berkas = new File([ogg], `${slug(item.judul)}-${item.tanggal || 'rekaman'}.ogg`, { type: 'audio/ogg' }); } catch (e) { berkas = null; }
-    }
-    if (!berkas) {
-      await unduhAudio();
-      toast('Rekaman diunduh. Di WhatsApp, kirim lewat Lampiran → Dokumen.');
-      return;
+      try { berkas = new File([ogg], `${dasar}.ogg`, { type: 'audio/ogg' }); } catch (e) { berkas = null; }
     }
   }
 
-  if (!berkas || !navigator.canShare || !navigator.canShare({ files: [berkas] })) {
+  if (!berkas) {
     await unduhAudio();
-    toast('Menu bagikan tidak tersedia. Rekaman diunduh; kirim lewat Lampiran di WhatsApp.');
+    toast('Rekaman belum bisa diubah ke format WhatsApp. Berkas asli diunduh.');
+    return;
+  }
+
+  let bisaBagikan = false;
+  try {
+    bisaBagikan = !!(navigator.share && navigator.canShare && navigator.canShare({ files: [berkas] }));
+  } catch (e) { bisaBagikan = false; }
+
+  if (!bisaBagikan) {
+    simpanBerkas(berkas, berkas.name);
+    try { await navigator.clipboard.writeText(keterangan); } catch (e) { /* diabaikan */ }
+    toast(`Berkas ${berkas.name} tersimpan. Di WhatsApp buka Lampiran → Audio, lalu pilih berkas itu.`);
     return;
   }
 
@@ -1125,8 +1220,9 @@ async function kirimAudioWA() {
     toast('Pilih WhatsApp, lalu kirim. Keterangan catatan sudah disalin untuk ditempel sebagai pesan.');
   } catch (e) {
     if (e && e.name === 'AbortError') { toast('Pengiriman dibatalkan.'); return; }
-    await unduhAudio();
-    toast('Menu bagikan gagal. Rekaman diunduh; kirim lewat Lampiran di WhatsApp.');
+    simpanBerkas(berkas, berkas.name);
+    try { await navigator.clipboard.writeText(keterangan); } catch (e2) { /* diabaikan */ }
+    toast(`Menu bagikan gagal. Berkas ${berkas.name} tersimpan; kirim lewat Lampiran → Audio.`);
   }
 }
 
