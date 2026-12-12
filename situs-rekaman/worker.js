@@ -137,7 +137,9 @@ async function apiAudio(request, env, cocok) {
 
 const AI_BASE = 'https://api.groq.com/openai/v1';
 const AI_MODEL_SUARA = 'whisper-large-v3-turbo';
-const AI_MODEL_TEKS = 'llama-3.3-70b-versatile';
+/* llama-3.3-70b-versatile sudah tidak tersedia di paket gratis Groq, jadi
+   model teks memakai gpt-oss-120b yang masih ada di paket gratis. */
+const AI_MODEL_TEKS = 'openai/gpt-oss-120b';
 const AI_MAKS_AUDIO = 20 * 1024 * 1024;
 const AI_MAKS_TEKS = 20000;
 
