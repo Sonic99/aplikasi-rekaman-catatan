@@ -135,12 +135,13 @@ async function apiAudio(request, env, cocok) {
    pernah dikirim ke peramban. Permintaan dari peramban diteruskan ke layanan
    AI, lalu hasilnya dikembalikan sebagai teks biasa. */
 
-const AI_BASE = 'https://api.groq.com/openai/v1';
-const AI_MODEL_SUARA = 'whisper-large-v3-turbo';
-/* llama-3.3-70b-versatile sudah tidak tersedia di paket gratis Groq, jadi
-   model teks memakai gpt-oss-120b yang masih ada di paket gratis. */
-const AI_MODEL_TEKS = 'openai/gpt-oss-120b';
-const AI_MAKS_AUDIO = 20 * 1024 * 1024;
+const AI_BASE = 'https://generativelanguage.googleapis.com/v1beta';
+/* Gemini memakai satu model untuk transkripsi (input audio) dan teks. */
+const AI_MODEL_SUARA = 'gemini-2.0-flash';
+const AI_MODEL_TEKS = 'gemini-2.0-flash';
+/* Batas total permintaan Gemini 20 MB; audio mentah harus lebih kecil karena
+   pengkodean base64 menambah ~33%. */
+const AI_MAKS_AUDIO = 15 * 1024 * 1024;
 const AI_MAKS_TEKS = 20000;
 
 function extAudio(mime) {
@@ -171,6 +172,26 @@ function perintahTeks(mode, bahasa) {
     + 'Gunakan bahasa Indonesia sederhana. Balas hanya teks hasil rapikannya.';
 }
 
+function arrayBufferKeBase64(buffer) {
+  const bytes = new Uint8Array(buffer);
+  const potong = 0x8000;
+  let biner = '';
+  for (let i = 0; i < bytes.length; i += potong) {
+    biner += String.fromCharCode.apply(null, bytes.subarray(i, i + potong));
+  }
+  return btoa(biner);
+}
+
+function mimeGemini(mime) {
+  const m = String(mime || '').toLowerCase();
+  if (m.includes('mp4') || m.includes('m4a') || m.includes('aac')) return 'audio/mp4';
+  if (m.includes('ogg')) return 'audio/ogg';
+  if (m.includes('wav')) return 'audio/wav';
+  if (m.includes('mpeg') || m.includes('mp3')) return 'audio/mpeg';
+  if (m.includes('webm')) return 'audio/webm';
+  return 'audio/webm';
+}
+
 async function apiAi(request, env, jalur) {
   if (request.method !== 'POST') return balas({ error: 'metode' }, 405);
   if (!asalSah(request)) return balas({ error: 'asal' }, 403);
@@ -184,19 +205,25 @@ async function apiAi(request, env, jalur) {
 
     const mime = request.headers.get('x-audio-mime') || 'audio/webm';
     const bahasa = request.headers.get('x-audio-bahasa') || '';
-    const form = new FormData();
-    form.append('file', new Blob([isi], { type: mime }), 'rekaman.' + extAudio(mime));
-    form.append('model', AI_MODEL_SUARA);
-    form.append('response_format', 'json');
-    form.append('temperature', '0');
-    if (bahasa && bahasa !== 'otomatis') form.append('language', bahasa);
+    const base64 = arrayBufferKeBase64(isi);
+    const petunjuk = bahasa && bahasa !== 'otomatis'
+      ? 'Transkrip audio ini ke teks. Bahasa audio adalah ' + bahasa + '. Kembalikan hanya teks transkripnya, tanpa penjelasan tambahan.'
+      : 'Transkrip audio ini ke teks. Kembalikan hanya teks transkripnya, tanpa penjelasan tambahan.';
 
     let res;
     try {
-      res = await fetch(AI_BASE + '/audio/transcriptions', {
+      res = await fetch(AI_BASE + '/models/' + AI_MODEL_SUARA + ':generateContent', {
         method: 'POST',
-        headers: { authorization: 'Bearer ' + kunci },
-        body: form
+        headers: { 'x-goog-api-key': kunci, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{
+            parts: [
+              { text: petunjuk },
+              { inlineData: { mimeType: mimeGemini(mime), data: base64 } }
+            ]
+          }],
+          generationConfig: { temperature: 0, maxOutputTokens: 8192 }
+        })
       });
     } catch (e) {
       return balas({ error: 'jaringan' }, 502);
@@ -206,7 +233,12 @@ async function apiAi(request, env, jalur) {
       return balas({ error: 'ai', status: res.status }, 502);
     }
     const data = await res.json();
-    return balas({ teks: String((data && data.text) || '').trim() }, 200);
+    const kandidat = data && data.candidates && data.candidates[0];
+    const bagian = kandidat && kandidat.content && kandidat.content.parts;
+    const teks = Array.isArray(bagian)
+      ? bagian.map((p) => (p && p.text) || '').join('').trim()
+      : '';
+    return balas({ teks }, 200);
   }
 
   if (jalur === '/api/ai/tulis') {
@@ -224,17 +256,13 @@ async function apiAi(request, env, jalur) {
 
     let res;
     try {
-      res = await fetch(AI_BASE + '/chat/completions', {
+      res = await fetch(AI_BASE + '/models/' + AI_MODEL_TEKS + ':generateContent', {
         method: 'POST',
-        headers: { authorization: 'Bearer ' + kunci, 'content-type': 'application/json' },
+        headers: { 'x-goog-api-key': kunci, 'content-type': 'application/json' },
         body: JSON.stringify({
-          model: AI_MODEL_TEKS,
-          temperature: 0.2,
-          max_tokens: 2000,
-          messages: [
-            { role: 'system', content: 'Anda asisten notulis berbahasa Indonesia yang menulis dengan jelas dan sederhana.' },
-            { role: 'user', content: perintahTeks(mode, bahasa) + '\n\n---\n' + teks }
-          ]
+          systemInstruction: { parts: [{ text: 'Anda asisten notulis berbahasa Indonesia yang menulis dengan jelas dan sederhana.' }] },
+          contents: [{ parts: [{ text: perintahTeks(mode, bahasa) + '\n\n---\n' + teks }] }],
+          generationConfig: { temperature: 0.2, maxOutputTokens: 2000 }
         })
       });
     } catch (e) {
@@ -245,8 +273,11 @@ async function apiAi(request, env, jalur) {
       return balas({ error: 'ai', status: res.status }, 502);
     }
     const data = await res.json();
-    const pilihan = data && data.choices && data.choices[0];
-    const hasil = String((pilihan && pilihan.message && pilihan.message.content) || '').trim();
+    const kandidat = data && data.candidates && data.candidates[0];
+    const bagian = kandidat && kandidat.content && kandidat.content.parts;
+    const hasil = Array.isArray(bagian)
+      ? bagian.map((p) => (p && p.text) || '').join('').trim()
+      : '';
     if (!hasil) return balas({ error: 'kosong' }, 502);
     return balas({ hasil }, 200);
   }

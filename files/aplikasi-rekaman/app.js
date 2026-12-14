@@ -2232,7 +2232,7 @@ function siapkanAi(item) {
 
 function pesanGalatAi(status) {
   if (status === 503) return 'Fitur AI belum diaktifkan di server. Minta admin memasang kunci layanan AI.';
-  if (status === 413) return 'Rekaman terlalu besar untuk diolah AI (maksimal 20 MB).';
+  if (status === 413) return 'Rekaman terlalu besar untuk diolah AI (maksimal 15 MB).';
   return 'AI gagal memproses. Periksa koneksi internet lalu coba lagi.';
 }
 
