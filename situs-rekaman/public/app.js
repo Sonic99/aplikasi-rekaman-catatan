@@ -11,7 +11,7 @@ const JENIS = ['Rapat', 'Kantor', 'Warga', 'Pribadi', 'Lainnya'];
 const DB_NAMA = 'rekaman-notes';
 const DB_VERSI = 1;
 const TOKO = 'rekaman';
-const VERSI_APLIKASI = '1.6.5';   // ditampilkan di halaman Pengaturan
+const VERSI_APLIKASI = '1.6.6';   // ditampilkan di halaman Pengaturan
 
 const $ = (s, akar = document) => akar.querySelector(s);
 const $$ = (s, akar = document) => Array.from(akar.querySelectorAll(s));

@@ -136,9 +136,9 @@ async function apiAudio(request, env, cocok) {
    AI, lalu hasilnya dikembalikan sebagai teks biasa. */
 
 const AI_BASE = 'https://generativelanguage.googleapis.com/v1beta';
-/* Gemini memakai satu model untuk transkripsi (input audio) dan teks. */
-const AI_MODEL_SUARA = 'gemini-3.6-flash';
-const AI_MODEL_TEKS = 'gemini-3.6-flash';
+/* Model khusus transkripsi audio dan model teks ringan untuk menyusun catatan. */
+const AI_MODEL_SUARA = 'gemini-3.5-transcribe';
+const AI_MODEL_TEKS = 'gemini-3.5-flash-lite';
 /* Batas total permintaan Gemini 20 MB; audio mentah harus lebih kecil karena
    pengkodean base64 menambah ~33%. */
 const AI_MAKS_AUDIO = 15 * 1024 * 1024;
@@ -192,11 +192,27 @@ function mimeGemini(mime) {
   return 'audio/webm';
 }
 
+/* Kirim permintaan ke Gemini. Tiga percobaan bila layanan sedang sibuk (503/429). */
+async function panggilGemini(model, kunci, isi) {
+  let res = null;
+  for (let coba = 0; coba < 3; coba++) {
+    res = await fetch(AI_BASE + '/models/' + model + ':generateContent', {
+      method: 'POST',
+      headers: { 'x-goog-api-key': kunci, 'content-type': 'application/json' },
+      body: isi
+    });
+    if (res.status !== 503 && res.status !== 429) return res;
+    if (coba < 2) await new Promise((r) => setTimeout(r, 1200 * (coba + 1)));
+  }
+  return res;
+}
+
 async function apiAi(request, env, jalur) {
-  if (request.method !== 'POST') return balas({ error: 'metode' }, 405);
   if (!asalSah(request)) return balas({ error: 'asal' }, 403);
   const kunci = env.AI_API_KEY;
-      if (!kunci) return balas({ error: 'belum-diatur' }, 503);
+  if (!kunci) return balas({ error: 'belum-diatur' }, 503);
+
+  if (request.method !== 'POST') return balas({ error: 'metode' }, 405);
 
   if (jalur === '/api/ai/transkrip') {
     const isi = await request.arrayBuffer();
@@ -212,25 +228,22 @@ async function apiAi(request, env, jalur) {
 
     let res;
     try {
-      res = await fetch(AI_BASE + '/models/' + AI_MODEL_SUARA + ':generateContent', {
-        method: 'POST',
-        headers: { 'x-goog-api-key': kunci, 'content-type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{
-            parts: [
-              { text: petunjuk },
-              { inlineData: { mimeType: mimeGemini(mime), data: base64 } }
-            ]
-          }],
-          generationConfig: { temperature: 0, maxOutputTokens: 8192 }
-        })
-      });
+      res = await panggilGemini(AI_MODEL_SUARA, kunci, JSON.stringify({
+        contents: [{
+          parts: [
+            { text: petunjuk },
+            { inlineData: { mimeType: mimeGemini(mime), data: base64 } }
+          ]
+        }],
+        generationConfig: { temperature: 0, maxOutputTokens: 8192 }
+      }));
     } catch (e) {
       return balas({ error: 'jaringan' }, 502);
     }
     if (!res.ok) {
-      console.error('ai-transkrip', res.status, (await res.text()).slice(0, 300));
-      return balas({ error: 'ai', status: res.status }, 502);
+      const pesan = (await res.text()).slice(0, 300);
+      console.error('ai-transkrip', res.status, pesan);
+      return balas({ error: 'ai', status: res.status, pesan }, 502);
     }
     const data = await res.json();
     const kandidat = data && data.candidates && data.candidates[0];
@@ -257,21 +270,18 @@ async function apiAi(request, env, jalur) {
 
     let res;
     try {
-      res = await fetch(AI_BASE + '/models/' + AI_MODEL_TEKS + ':generateContent', {
-        method: 'POST',
-        headers: { 'x-goog-api-key': kunci, 'content-type': 'application/json' },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: 'Anda asisten notulis berbahasa Indonesia yang menulis dengan jelas dan sederhana.' }] },
-          contents: [{ parts: [{ text: perintahTeks(mode, bahasa) + '\n\n---\n' + teks }] }],
-          generationConfig: { temperature: 0.2, maxOutputTokens: 2000 }
-        })
-      });
+      res = await panggilGemini(AI_MODEL_TEKS, kunci, JSON.stringify({
+        systemInstruction: { parts: [{ text: 'Anda asisten notulis berbahasa Indonesia yang menulis dengan jelas dan sederhana.' }] },
+        contents: [{ parts: [{ text: perintahTeks(mode, bahasa) + '\n\n---\n' + teks }] }],
+        generationConfig: { temperature: 0.2, maxOutputTokens: 2000 }
+      }));
     } catch (e) {
       return balas({ error: 'jaringan' }, 502);
     }
     if (!res.ok) {
-      console.error('ai-tulis', res.status, (await res.text()).slice(0, 300));
-      return balas({ error: 'ai', status: res.status }, 502);
+      const pesan = (await res.text()).slice(0, 300);
+      console.error('ai-tulis', res.status, pesan);
+      return balas({ error: 'ai', status: res.status, pesan }, 502);
     }
     const data = await res.json();
     const kandidat = data && data.candidates && data.candidates[0];
