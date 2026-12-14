@@ -107,6 +107,16 @@ Punya rekaman rapat dari alat perekam atau aplikasi lain? Rekaman itu bisa masuk
 
 Catatan: fitur ini butuh koneksi internet dan kunci layanan AI yang dipasang admin di server. Bila muncul pesan *“Fitur AI belum diaktifkan”*, hubungi admin.
 
+## Memperbarui aplikasi
+
+Aplikasi memperbarui dirinya sendiri. Tidak perlu dipasang ulang.
+
+1. Saat dibuka, aplikasi memeriksa versi terbaru. Pemeriksaan diulang saat aplikasi dibuka kembali dari latar belakang.
+2. Bila ada versi baru, tombol **⬆️ Versi baru** muncul di bagian atas. Ketuk tombol itu — aplikasi mengambil versi baru lalu membuka ulang dirinya.
+3. Bisa juga lewat **⚙️ Pengaturan → Versi aplikasi**, tekan **🔄 Periksa pembaruan**, lalu **⬇️ Perbarui sekarang**.
+
+Catatan dan rekaman tidak terhapus saat memperbarui.
+
 ## Tips cadangan
 
 - Buka **⚙️ Pengaturan** → **Cadangan ke satu berkas**, lalu tekan **💾 Cadangkan semua catatan & rekaman**. Semua catatan beserta rekaman suaranya disimpan menjadi satu berkas `cadangan-rekaman-<tanggal>.json`.

@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE = 'rekaman-laporan-v1.6.8';
+const CACHE = 'rekaman-laporan-v1.6.9';
 const ASET = [
   './',
   './index.html',
@@ -25,6 +25,11 @@ self.addEventListener('activate', (ev) => {
       .then((kunci) => Promise.all(kunci.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
+});
+
+/* Aplikasi minta versi baru langsung dipakai (dari tombol Perbarui sekarang). */
+self.addEventListener('message', (ev) => {
+  if (ev.data && ev.data.tipe === 'pakai-baru') self.skipWaiting();
 });
 
 self.addEventListener('fetch', (ev) => {

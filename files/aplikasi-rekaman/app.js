@@ -11,7 +11,7 @@ const JENIS = ['Rapat', 'Kantor', 'Warga', 'Pribadi', 'Lainnya'];
 const DB_NAMA = 'rekaman-notes';
 const DB_VERSI = 1;
 const TOKO = 'rekaman';
-const VERSI_APLIKASI = '1.6.8';   // ditampilkan di halaman Pengaturan
+const VERSI_APLIKASI = '1.6.9';   // ditampilkan di halaman Pengaturan
 
 const $ = (s, akar = document) => akar.querySelector(s);
 const $$ = (s, akar = document) => Array.from(akar.querySelectorAll(s));
@@ -1875,6 +1875,103 @@ function pindahTab(nama) {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
+/* ---------------- Pembaruan aplikasi ---------------- */
+
+/* Versi terbaru dibaca dari app.js di server, jadi tidak ada berkas tambahan
+   yang bisa lupa diperbarui. */
+let waktuCekVersi = 0;
+
+function versiAngka(nilai) {
+  return String(nilai || '').split('.').map((n) => parseInt(n, 10) || 0);
+}
+
+function versiLebihBaru(baru, dipakai) {
+  const a = versiAngka(baru);
+  const b = versiAngka(dipakai);
+  const n = Math.max(a.length, b.length);
+  for (let i = 0; i < n; i++) {
+    const kiri = a[i] || 0;
+    const kanan = b[i] || 0;
+    if (kiri !== kanan) return kiri > kanan;
+  }
+  return false;
+}
+
+async function versiTerbaruServer() {
+  try {
+    const res = await fetch(`app.js?cek=${Date.now()}`, { cache: 'no-store' });
+    if (!res.ok) return '';
+    const teks = await res.text();
+    const cocok = teks.match(/VERSI_APLIKASI\s*=\s*'([0-9]+(?:\.[0-9]+)*)'/);
+    return cocok ? cocok[1] : '';
+  } catch (e) {
+    return '';
+  }
+}
+
+function tampilkanTombolUpdate(ada) {
+  const atas = $('#btnUpdate');
+  if (atas) atas.hidden = !ada;
+  const setelan = $('#btnPerbaruiAplikasi');
+  if (setelan) setelan.hidden = !ada;
+}
+
+async function periksaPembaruan(diam) {
+  waktuCekVersi = Date.now();
+  const info = $('#infoPembaruan');
+  const tombol = $('#btnPeriksaPembaruan');
+  const label = tombol ? tombol.textContent : '';
+  if (!diam && tombol) {
+    tombol.disabled = true;
+    tombol.textContent = 'Memeriksa…';
+    if (info) info.textContent = 'Menghubungi server…';
+  }
+  const baru = await versiTerbaruServer();
+  if (!diam && tombol) {
+    tombol.disabled = false;
+    tombol.textContent = label;
+  }
+  if (!baru) {
+    if (info && !diam) info.textContent = 'Tidak bisa memeriksa. Sambungkan internet lalu coba lagi.';
+    return;
+  }
+  if (versiLebihBaru(baru, VERSI_APLIKASI)) {
+    tampilkanTombolUpdate(true);
+    if (info) info.textContent = `Versi baru tersedia: v${baru}. Yang terpasang v${VERSI_APLIKASI}. Tekan Perbarui sekarang — tidak perlu memasang ulang.`;
+    if (diam) toast(`Versi baru v${baru} tersedia. Ketuk tombol ⬆️ di atas untuk memperbarui.`);
+  } else {
+    tampilkanTombolUpdate(false);
+    if (info) info.textContent = `Aplikasi sudah versi terbaru (v${VERSI_APLIKASI}).`;
+  }
+}
+
+async function perbaruiAplikasi() {
+  const tombol = $('#btnPerbaruiAplikasi');
+  const label = tombol ? tombol.textContent : '';
+  const info = $('#infoPembaruan');
+  if (tombol) { tombol.disabled = true; tombol.textContent = 'Memperbarui…'; }
+  if (info) info.textContent = 'Mengambil versi baru…';
+  try {
+    if ('serviceWorker' in navigator) {
+      const daftar = await navigator.serviceWorker.getRegistrations();
+      for (const reg of daftar) {
+        try { await reg.update(); } catch (e) { /* diabaikan */ }
+        if (reg.waiting) {
+          try { reg.waiting.postMessage({ tipe: 'pakai-baru' }); } catch (e) { /* diabaikan */ }
+        }
+      }
+    }
+    if (window.caches) {
+      const kunci = await caches.keys();
+      await Promise.all(kunci.map((k) => caches.delete(k)));
+    }
+  } catch (e) {
+    /* tetap muat ulang */
+  }
+  if (tombol) { tombol.disabled = false; tombol.textContent = label; }
+  location.reload();
+}
+
 /* ---------------- Awal ---------------- */
 async function mulai() {
   const d = new Date();
@@ -1925,6 +2022,15 @@ async function mulai() {
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
+
+  /* Periksa versi baru tanpa mengganggu: saat aplikasi dibuka,
+     dan saat kembali dari latar belakang (paling sering 5 menit sekali). */
+  setTimeout(() => periksaPembaruan(true), 4000);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return;
+    if (Date.now() - waktuCekVersi < 5 * 60 * 1000) return;
+    periksaPembaruan(true);
+  });
 }
 
 /* ---------------- Pendengar peristiwa ---------------- */
@@ -2033,6 +2139,12 @@ $('#btnAiSimpan').addEventListener('click', aiSimpanCatatan);
 $('#btnAiSalin').addEventListener('click', aiSalin);
 $('#aiMode').addEventListener('change', () => {
   $('#aiBahasaWrap').hidden = $('#aiMode').value !== 'terjemah';
+});
+$('#btnPeriksaPembaruan').addEventListener('click', () => periksaPembaruan(false));
+$('#btnPerbaruiAplikasi').addEventListener('click', perbaruiAplikasi);
+$('#btnUpdate').addEventListener('click', () => {
+  bukaDialog($('#dlgSetelan'));
+  perbaruiAplikasi();
 });
 $('#btnCadangkan').addEventListener('click', cadangkanSemua);
 $('#fPulihkan').addEventListener('change', (ev) => {

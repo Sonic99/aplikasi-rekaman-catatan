@@ -28,6 +28,7 @@
       </div>
     </div>
     <div class="topbar-actions">
+      <button id="btnUpdate" class="btn-update" type="button" title="Versi baru tersedia — perbarui" aria-label="Versi baru tersedia, perbarui aplikasi" hidden>⬆️ Versi baru</button>
       <button id="btnSinkron" class="icon-btn" type="button" title="Sinkron sekarang" aria-label="Sinkron sekarang" hidden>☁️</button>
       <button id="btnBantuan" class="icon-btn" type="button" title="Cara pakai" aria-label="Cara pakai">?</button>
       <button id="btnSetelan" class="icon-btn" type="button" title="Pengaturan &amp; sinkron" aria-label="Pengaturan dan sinkron">⚙️</button>
@@ -403,7 +404,10 @@
     <section class="set-section">
       <h3>Versi aplikasi</h3>
       <p class="set-desc">Versi yang terpasang di HP ini: <strong id="infoVersi" class="versi-nilai">—</strong></p>
-      <p class="set-note">Bila nomor ini lebih kecil dari versi terbaru, tutup aplikasi lalu buka lagi saat ada internet agar pembaruan terpasang.</p>
+      <p class="set-desc" id="infoPembaruan">Tekan Periksa pembaruan untuk melihat versi terbaru.</p>
+      <button type="button" class="btn btn-primary btn-block" id="btnPeriksaPembaruan">🔄 Periksa pembaruan</button>
+      <button type="button" class="btn btn-ghost btn-block" id="btnPerbaruiAplikasi" hidden>⬇️ Perbarui sekarang</button>
+      <p class="set-note">Aplikasi memeriksa pembaruan sendiri saat dibuka dan saat dibuka kembali dari latar belakang. Bila ada versi baru, tombol <strong>⬆️ Versi baru</strong> muncul di bagian atas. Aplikasi tidak perlu dipasang ulang.</p>
     </section>
   </div>
 </dialog>
