@@ -11,7 +11,7 @@ const JENIS = ['Rapat', 'Kantor', 'Warga', 'Pribadi', 'Lainnya'];
 const DB_NAMA = 'rekaman-notes';
 const DB_VERSI = 1;
 const TOKO = 'rekaman';
-const VERSI_APLIKASI = '1.6.6';   // ditampilkan di halaman Pengaturan
+const VERSI_APLIKASI = '1.6.7';   // ditampilkan di halaman Pengaturan
 
 const $ = (s, akar = document) => akar.querySelector(s);
 const $$ = (s, akar = document) => Array.from(akar.querySelectorAll(s));
@@ -2202,6 +2202,9 @@ async function sinkronkan(opsi) {
 /* ---------------- AI: rekaman jadi teks, terjemah, susun laporan ---------------- */
 
 let aiId = null;
+/* Rekaman lebih panjang dari ini (detik) dikirim sebagai MP3 agar server
+   memecahnya menjadi beberapa bagian yang utuh. */
+const BATAS_REKAMAN_PANJANG = 8 * 60;
 
 function bukaBagianAi(buka) {
   const isi = $('#aiIsi');
@@ -2221,7 +2224,7 @@ function siapkanAi(item) {
   $('#btnAiTranskrip').hidden = !adaSuara;
   $('#aiBahasaRekaman').hidden = !adaSuara;
   $('#aiInfoRekaman').textContent = adaSuara
-    ? 'Rekaman dikirim ke layanan AI untuk diubah menjadi teks. Butuh koneksi internet.'
+    ? 'Rekaman dikirim ke layanan AI untuk diubah menjadi teks. Rekaman lebih dari 8 menit dipecah otomatis, lalu hasilnya disambung kembali. Butuh koneksi internet.'
     : 'Rekaman catatan ini ada di perangkat lain. Ambil dulu dengan tombol “Ambil rekaman ke HP ini”.';
   $('#aiTeks').value = (item && item.catatan) || '';
   $('#aiHasil').value = '';
@@ -2248,14 +2251,24 @@ async function aiTranskrip() {
   tombol.disabled = true;
   tombol.textContent = 'Mengubah rekaman jadi teks…';
   try {
+    /* Rekaman panjang dikirim sebagai MP3 supaya server bisa memecahnya
+       menjadi beberapa bagian yang utuh. */
+    let kirim = berkas;
+    let tipe = berkas.type || item.mime || 'audio/webm';
+    if (item.durasi > BATAS_REKAMAN_PANJANG) {
+      tombol.textContent = 'Menyiapkan rekaman panjang…';
+      const mp3 = await ubahKeMp3(berkas);
+      if (mp3 && mp3.size) { kirim = mp3; tipe = 'audio/mpeg'; }
+      tombol.textContent = 'Mengubah rekaman jadi teks… (rekaman panjang, diproses beberapa bagian)';
+    }
     const res = await fetch('/api/ai/transkrip', {
       method: 'POST',
       headers: {
         'content-type': 'application/octet-stream',
-        'x-audio-mime': berkas.type || item.mime || 'audio/webm',
+        'x-audio-mime': tipe,
         'x-audio-bahasa': $('#aiBahasaRekaman').value
       },
-      body: berkas
+      body: kirim
     });
     if (!res.ok) { err.textContent = pesanGalatAi(res.status); return; }
     const data = await res.json();
