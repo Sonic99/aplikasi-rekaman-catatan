@@ -11,7 +11,7 @@ const JENIS = ['Rapat', 'Kantor', 'Warga', 'Pribadi', 'Lainnya'];
 const DB_NAMA = 'rekaman-notes';
 const DB_VERSI = 1;
 const TOKO = 'rekaman';
-const VERSI_APLIKASI = '1.6.7';   // ditampilkan di halaman Pengaturan
+const VERSI_APLIKASI = '1.6.8';   // ditampilkan di halaman Pengaturan
 
 const $ = (s, akar = document) => akar.querySelector(s);
 const $$ = (s, akar = document) => Array.from(akar.querySelectorAll(s));
@@ -708,6 +708,101 @@ async function simpanCatatan(ev) {
   pindahTab('catatan');
   jadwalSinkron(800);
   toast('Catatan tersimpan. Buka tab Laporan untuk mengubahnya jadi laporan.');
+}
+
+/* ---------------- Unggah rekaman dari perangkat ---------------- */
+
+const MAKS_UNGGAH = 20 * 1024 * 1024;
+
+/* Baca panjang rekaman dari berkasnya. Kembalikan detik, atau 0 bila tidak terbaca. */
+function durasiBerkasAudio(berkas) {
+  return new Promise((selesai) => {
+    const alamat = URL.createObjectURL(berkas);
+    const uji = new Audio();
+    let beres = false;
+    const akhiri = (nilai) => {
+      if (beres) return;
+      beres = true;
+      try { uji.removeAttribute('src'); uji.load(); } catch (e) { /* diabaikan */ }
+      URL.revokeObjectURL(alamat);
+      selesai(nilai);
+    };
+    const hasil = () => akhiri(Number.isFinite(uji.duration) && uji.duration > 0 ? Math.round(uji.duration) : 0);
+    uji.preload = 'metadata';
+    uji.onloadedmetadata = hasil;
+    uji.onerror = () => akhiri(0);
+    setTimeout(hasil, 8000);
+    uji.src = alamat;
+  });
+}
+
+function judulDariNamaBerkas(nama) {
+  const bersih = String(nama || '')
+    .replace(/\.[^.]+$/, '')
+    .replace(/[_-]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return (bersih || 'Rekaman').slice(0, 120);
+}
+
+function namaRekaman(nama) {
+  return /\.(m4a|mp3|wav|ogg|oga|opus|webm|aac|amr|3gp|flac|mp4)$/i.test(String(nama || ''));
+}
+
+async function unggahRekaman(berkas) {
+  const err = $('#errUnggah');
+  const tombol = $('#btnUnggahRekaman');
+  if (!err || !tombol) return;
+  err.textContent = '';
+  if (!berkas) return;
+  const tipeBerkas = String(berkas.type || '').toLowerCase();
+  if (!tipeBerkas.startsWith('audio') && !namaRekaman(berkas.name)) {
+    err.textContent = 'Berkas ini bukan rekaman suara. Pilih berkas MP3, M4A, WAV, OGG, atau WEBM.';
+    return;
+  }
+  if (berkas.size > MAKS_UNGGAH) {
+    err.textContent = 'Rekaman lebih dari 20 MB. Potong dulu rekamannya, lalu unggah lagi.';
+    return;
+  }
+
+  const label = tombol.textContent;
+  tombol.disabled = true;
+  tombol.textContent = 'Membaca rekaman…';
+  try {
+    const tipe = tipeTanpaCodec(berkas.type, 'audio/mpeg');
+    const isi = new Blob([await berkas.arrayBuffer()], { type: tipe });
+    const durasi = await durasiBerkasAudio(isi);
+    const kini = new Date().toISOString();
+    const item = {
+      id: (crypto.randomUUID ? crypto.randomUUID() : `r-${Date.now()}-${Math.random().toString(16).slice(2)}`),
+      judul: judulDariNamaBerkas(berkas.name),
+      jenis: 'Lainnya',
+      tanggal: hariIniISO(),
+      tempat: '',
+      catatan: '',
+      durasi,
+      audio: isi,
+      mime: tipe,
+      lokasi: null,
+      dibuat: kini,
+      diubah: kini
+    };
+    await tulisItem(item);
+    await muatData();
+    renderChips();
+    pindahTab('catatan');
+    jadwalSinkron(800);
+    toast(durasi
+      ? `Rekaman ${durasiManusia(durasi)} sudah masuk sebagai catatan.`
+      : 'Rekaman sudah masuk sebagai catatan.');
+    bukaDetail(item.id);
+  } catch (e) {
+    console.error('unggah', e);
+    err.textContent = 'Rekaman gagal dibaca. Coba pilih berkas lain.';
+  } finally {
+    tombol.disabled = false;
+    tombol.textContent = label;
+  }
 }
 
 /* ---------------- Detail / edit ---------------- */
@@ -1841,6 +1936,14 @@ $('#btnStop').addEventListener('click', hentikanRekam);
 $('#formSimpan').addEventListener('submit', simpanCatatan);
 $('#btnBatalSimpan').addEventListener('click', tutupFormSimpan);
 $('#btnTambahTanpaRekaman').addEventListener('click', bukaFormManual);
+$('#btnUnggahRekaman').addEventListener('click', () => {
+  $('#fUnggahRekaman').value = '';
+  $('#fUnggahRekaman').click();
+});
+$('#fUnggahRekaman').addEventListener('change', (ev) => {
+  const berkas = ev.target.files && ev.target.files[0];
+  unggahRekaman(berkas);
+});
 $('#chkTulis').addEventListener('change', (ev) => {
   mauTulisOtomatis = ev.target.checked;
   if (merekam && !dijeda) {
@@ -2255,7 +2358,11 @@ async function aiTranskrip() {
        menjadi beberapa bagian yang utuh. */
     let kirim = berkas;
     let tipe = berkas.type || item.mime || 'audio/webm';
-    if (item.durasi > BATAS_REKAMAN_PANJANG) {
+    /* Rekaman unggahan kadang panjangnya tidak terbaca (durasi 0).
+       Berkas besar seperti itu juga diubah ke MP3 supaya bisa dipecah. */
+    const panjang = item.durasi > BATAS_REKAMAN_PANJANG
+      || (!item.durasi && berkas.size > 4 * 1024 * 1024);
+    if (panjang) {
       tombol.textContent = 'Menyiapkan rekaman panjang…';
       const mp3 = await ubahKeMp3(berkas);
       if (mp3 && mp3.size) { kirim = mp3; tipe = 'audio/mpeg'; }

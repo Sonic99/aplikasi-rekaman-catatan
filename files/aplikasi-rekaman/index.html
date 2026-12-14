@@ -135,6 +135,10 @@
       <input id="cari" type="search" placeholder="Cari judul, tempat, atau isi catatan…" autocomplete="off" aria-label="Cari catatan">
     </div>
     <div class="chips" id="chips" role="group" aria-label="Filter jenis"></div>
+    <input id="fUnggahRekaman" type="file" accept="audio/*,.m4a,.mp3,.wav,.ogg,.oga,.opus,.webm,.aac,.amr,.3gp,.flac" hidden>
+    <button class="btn btn-ghost btn-block" id="btnUnggahRekaman" type="button">🎧 Unggah rekaman dari HP</button>
+    <p class="set-note" id="infoUnggah">Punya rekaman rapat dari alat perekam atau aplikasi lain? Pilih berkasnya di sini. Rekaman disimpan sebagai catatan, lalu bisa diubah jadi teks dan laporan lewat ✨ Olah dengan AI. Maksimal 20 MB per berkas.</p>
+    <p class="form-err" id="errUnggah" role="alert"></p>
     <div class="daftar" id="daftar"></div>
     <div id="kosong" class="kosong" hidden>
       <div class="kosong-emoji" aria-hidden="true">🎙️</div>
@@ -330,6 +334,7 @@
     <ol class="langkah">
       <li><strong>Rekam.</strong> Tekan tombol mikrofon, bicara seperti biasa. Tekan ⏸ untuk jeda dan ⏹ untuk berhenti.</li>
       <li><strong>Simpan jadi catatan.</strong> Setelah berhenti, isi judul, jenis, tempat, dan isi catatan lalu tekan <em>Simpan catatan</em>. Rekaman suara ikut tersimpan.</li>
+      <li><strong>Unggah rekaman lama.</strong> Buka tab Catatan, tekan <em>🎧 Unggah rekaman dari HP</em>, lalu pilih berkas rekaman (MP3, M4A, WAV, atau lainnya). Rekaman rapat dari alat perekam bisa dibuatkan laporan dengan cara yang sama.</li>
       <li><strong>Ubah jadi laporan.</strong> Buka tab Laporan, pilih periode, tekan <em>Buat laporan</em>. Laporan bisa dicetak atau disimpan sebagai PDF.</li>
     </ol>
     <p class="set-desc">Semua rekaman dan catatan disimpan di HP/laptop ini saja, tidak dikirim ke internet. Agar tidak hilang bila HP rusak atau berganti, buka <strong>⚙️ Pengaturan → Cadangan ke satu berkas</strong> lalu tekan <em>Cadangkan semua catatan &amp; rekaman</em>.</p>

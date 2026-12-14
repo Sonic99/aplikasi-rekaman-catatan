@@ -25,6 +25,17 @@ Langkah singkat untuk mencoba fitur utama: merekam, menandai lokasi, mengirim ke
 
 > Catatan tersimpan di HP Anda sendiri, bukan di server. Untuk catatan yang sudah ada tanpa merekam, pakai tombol **＋ Catatan tanpa rekaman**.
 
+## 1b. Mengunggah rekaman dari alat lain
+
+Punya rekaman rapat dari alat perekam atau aplikasi lain? Rekaman itu bisa masuk ke aplikasi.
+
+1. Buka tab **Catatan**, lalu tekan **🎧 Unggah rekaman dari HP**.
+2. Pilih berkas rekaman (MP3, M4A, WAV, OGG, atau WEBM). Batasnya 20 MB per berkas.
+3. Rekaman langsung tersimpan sebagai catatan. Judulnya diambil dari nama berkas — ubah bila perlu.
+4. Buka **✨ Olah dengan AI**, tekan **🎧 Ubah rekaman jadi teks**, lalu **✨ Jalankan AI** dengan pilihan *Susun jadi laporan*.
+
+> Rekaman lebih dari 8 menit dipecah otomatis oleh aplikasi, jadi teksnya tetap utuh sampai akhir.
+
 ## 2. Menandai lokasi
 
 **Otomatis:** saat Anda menekan tombol rekam dan mengizinkan akses lokasi, titik lokasi ikut tersimpan bersama rekaman.
