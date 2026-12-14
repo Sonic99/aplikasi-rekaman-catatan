@@ -137,8 +137,8 @@ async function apiAudio(request, env, cocok) {
 
 const AI_BASE = 'https://generativelanguage.googleapis.com/v1beta';
 /* Gemini memakai satu model untuk transkripsi (input audio) dan teks. */
-const AI_MODEL_SUARA = 'gemini-2.0-flash';
-const AI_MODEL_TEKS = 'gemini-2.0-flash';
+const AI_MODEL_SUARA = 'gemini-3.6-flash';
+const AI_MODEL_TEKS = 'gemini-3.6-flash';
 /* Batas total permintaan Gemini 20 MB; audio mentah harus lebih kecil karena
    pengkodean base64 menambah ~33%. */
 const AI_MAKS_AUDIO = 15 * 1024 * 1024;
@@ -196,7 +196,7 @@ async function apiAi(request, env, jalur) {
   if (request.method !== 'POST') return balas({ error: 'metode' }, 405);
   if (!asalSah(request)) return balas({ error: 'asal' }, 403);
   const kunci = env.AI_API_KEY;
-  if (!kunci) return balas({ error: 'belum-diatur' }, 503);
+      if (!kunci) return balas({ error: 'belum-diatur' }, 503);
 
   if (jalur === '/api/ai/transkrip') {
     const isi = await request.arrayBuffer();
@@ -252,6 +252,7 @@ async function apiAi(request, env, jalur) {
     if (teks.length < 3) return balas({ error: 'teks' }, 400);
     if (teks.length > AI_MAKS_TEKS) return balas({ error: 'panjang' }, 413);
     const mode = ['rapi', 'laporan', 'terjemah'].indexOf(isi.mode) >= 0 ? isi.mode : 'rapi';
+
     const bahasa = typeof isi.bahasa === 'string' ? isi.bahasa.slice(0, 30) : 'Indonesia';
 
     let res;
