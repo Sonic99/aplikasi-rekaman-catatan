@@ -11,7 +11,7 @@ const JENIS = ['Rapat', 'Kantor', 'Warga', 'Pribadi', 'Lainnya'];
 const DB_NAMA = 'rekaman-notes';
 const DB_VERSI = 1;
 const TOKO = 'rekaman';
-const VERSI_APLIKASI = '1.6.9';   // ditampilkan di halaman Pengaturan
+const VERSI_APLIKASI = '1.6.10';   // ditampilkan di halaman Pengaturan
 
 const $ = (s, akar = document) => akar.querySelector(s);
 const $$ = (s, akar = document) => Array.from(akar.querySelectorAll(s));
@@ -1241,14 +1241,20 @@ async function ubahKeOggOpus(blob) {
 
 /* Ubah rekaman apa pun menjadi MP3 mono. MP3 adalah format yang paling
    diterima WhatsApp saat berkas dibagikan dari HP. Kembalikan Blob atau null. */
-async function ubahKeMp3(blob) {
+async function ubahKeMp3(blob, kbps = 32, laju = 0) {
   if (typeof lamejs === 'undefined' || !lamejs.Mp3Encoder) return null;
   const Konteks = window.AudioContext || window.webkitAudioContext;
   if (!Konteks) return null;
 
   let konteks = null;
   try {
-    konteks = new Konteks();
+    /* Rekaman panjang diubah pada laju lebih kecil (16 kHz) supaya hemat memori
+       dan cepat, tanpa mengurangi kejelasan suara untuk diubah jadi teks. */
+    try {
+      konteks = laju ? new Konteks({ sampleRate: laju }) : new Konteks();
+    } catch (e) {
+      konteks = new Konteks();
+    }
     const buf = await konteks.decodeAudioData(await blob.arrayBuffer());
     const jumlah = buf.length;
     const kanal = buf.numberOfChannels;
@@ -1263,7 +1269,8 @@ async function ubahKeMp3(blob) {
       pcm[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
     }
 
-    const pengenal = new lamejs.Mp3Encoder(1, buf.sampleRate, 32);
+    const bitrate = kbps <= 24 && buf.sampleRate > 24000 ? 32 : kbps;
+    const pengenal = new lamejs.Mp3Encoder(1, buf.sampleRate, bitrate);
     const potong = [];
     for (let i = 0; i < pcm.length; i += 1152) {
       const b = pengenal.encodeBuffer(pcm.subarray(i, Math.min(i + 1152, pcm.length)));
@@ -2417,9 +2424,78 @@ async function sinkronkan(opsi) {
 /* ---------------- AI: rekaman jadi teks, terjemah, susun laporan ---------------- */
 
 let aiId = null;
-/* Rekaman lebih panjang dari ini (detik) dikirim sebagai MP3 agar server
-   memecahnya menjadi beberapa bagian yang utuh. */
+/* Rekaman lebih panjang dari ini (detik) dikirim sebagai MP3 agar dipecah
+   menjadi beberapa bagian yang utuh. */
 const BATAS_REKAMAN_PANJANG = 8 * 60;
+let aiSementara = null;   /* teks bagian yang sudah jadi, untuk melanjutkan bila terputus */
+
+/* Pemecah MP3 di HP: memotong tepat di batas frame agar suara di sambungan
+   tidak hilang. Sama dengan pemecah di server. */
+const MP3_DETIK_BAGIAN = 7 * 60;
+const MP3_BITRATE_1 = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320];
+const MP3_BITRATE_2 = [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160];
+const MP3_LAJU = { 3: [44100, 48000, 32000], 2: [22050, 24000, 16000], 0: [11025, 12000, 8000] };
+
+async function potongMp3Blob(blob) {
+  try {
+    const buffer = await blob.arrayBuffer();
+    const b = new Uint8Array(buffer);
+    let pos = 0;
+    if (b.length > 10 && b[0] === 0x49 && b[1] === 0x44 && b[2] === 0x33) {
+      pos = 10 + (((b[6] & 0x7f) << 21) | ((b[7] & 0x7f) << 14) | ((b[8] & 0x7f) << 7) | (b[9] & 0x7f));
+    }
+    const awal = [];
+    const akhir = [];
+    const detik = [];
+    let i = pos;
+    while (i + 4 <= b.length) {
+      if (b[i] !== 0xff || (b[i + 1] & 0xe0) !== 0xe0) { i++; continue; }
+      const versi = (b[i + 1] >> 3) & 0x03;
+      const lapis = (b[i + 1] >> 1) & 0x03;
+      const idxBitrate = (b[i + 2] >> 4) & 0x0f;
+      const idxLaju = (b[i + 2] >> 2) & 0x03;
+      if (versi === 1 || lapis !== 1 || idxBitrate === 0 || idxBitrate === 15 || idxLaju === 3) { i++; continue; }
+      const mpeg1 = versi === 3;
+      const bitrate = (mpeg1 ? MP3_BITRATE_1 : MP3_BITRATE_2)[idxBitrate] * 1000;
+      const laju = MP3_LAJU[versi][idxLaju];
+      const padding = (b[i + 2] >> 1) & 0x01;
+      const panjang = Math.floor((mpeg1 ? 144 : 72) * bitrate / laju) + padding;
+      if (panjang < 24 || i + panjang > b.length) { i++; continue; }
+      awal.push(i);
+      akhir.push(i + panjang);
+      detik.push((mpeg1 ? 1152 : 576) / laju);
+      i += panjang;
+    }
+    if (awal.length < 100) return null;
+    const potong = [];
+    let mulai = awal[0];
+    let jumlah = 0;
+    for (let k = 0; k < detik.length; k++) {
+      jumlah += detik[k];
+      if (jumlah >= MP3_DETIK_BAGIAN) {
+        potong.push([mulai, akhir[k]]);
+        mulai = akhir[k];
+        jumlah = 0;
+      }
+    }
+    if (mulai < akhir[akhir.length - 1]) potong.push([mulai, akhir[akhir.length - 1]]);
+    if (potong.length < 2) return null;
+    return potong.map((k) => new Blob([b.subarray(k[0], k[1])], { type: 'audio/mpeg' }));
+  } catch (e) {
+    return null;
+  }
+}
+
+function pesanGalatTranskrip(data, status) {
+  if (status === 503) return 'Fitur AI belum diaktifkan di server. Minta admin memasang kunci layanan AI.';
+  if (status === 413) return 'Rekaman terlalu besar untuk diolah AI (maksimal 15 MB).';
+  if (data && data.error === 'ai') {
+    if (data.status === 429) return 'Layanan AI sedang sibuk (kuota habis sementara). Tunggu 1 menit lalu coba lagi.';
+    if (data.status === 404) return 'Layanan AI untuk suara sedang tidak tersedia. Minta admin memeriksa pengaturan AI.';
+  }
+  if (data && data.error === 'jaringan') return 'Koneksi ke layanan AI terputus. Periksa internet lalu coba lagi.';
+  return 'AI gagal memproses. Periksa koneksi internet lalu coba lagi.';
+}
 
 function bukaBagianAi(buka) {
   const isi = $('#aiIsi');
@@ -2439,7 +2515,7 @@ function siapkanAi(item) {
   $('#btnAiTranskrip').hidden = !adaSuara;
   $('#aiBahasaRekaman').hidden = !adaSuara;
   $('#aiInfoRekaman').textContent = adaSuara
-    ? 'Rekaman dikirim ke layanan AI untuk diubah menjadi teks. Rekaman lebih dari 8 menit dipecah otomatis, lalu hasilnya disambung kembali. Butuh koneksi internet.'
+    ? 'Rekaman dikirim ke layanan AI untuk diubah menjadi teks. Rekaman lebih dari 8 menit dipecah otomatis dan diproses bertahap, jadi hasilnya tetap utuh. Bila terputus di tengah jalan, tekan tombol lagi untuk melanjutkan. Butuh koneksi internet.'
     : 'Rekaman catatan ini ada di perangkat lain. Ambil dulu dengan tombol “Ambil rekaman ke HP ini”.';
   $('#aiTeks').value = (item && item.catatan) || '';
   $('#aiHasil').value = '';
@@ -2466,40 +2542,74 @@ async function aiTranskrip() {
   tombol.disabled = true;
   tombol.textContent = 'Mengubah rekaman jadi teks…';
   try {
-    /* Rekaman panjang dikirim sebagai MP3 supaya server bisa memecahnya
-       menjadi beberapa bagian yang utuh. */
-    let kirim = berkas;
     let tipe = berkas.type || item.mime || 'audio/webm';
     /* Rekaman unggahan kadang panjangnya tidak terbaca (durasi 0).
        Berkas besar seperti itu juga diubah ke MP3 supaya bisa dipecah. */
     const panjang = item.durasi > BATAS_REKAMAN_PANJANG
       || (!item.durasi && berkas.size > 4 * 1024 * 1024);
+    let bagian = [berkas];
     if (panjang) {
       tombol.textContent = 'Menyiapkan rekaman panjang…';
-      const mp3 = await ubahKeMp3(berkas);
-      if (mp3 && mp3.size) { kirim = mp3; tipe = 'audio/mpeg'; }
-      tombol.textContent = 'Mengubah rekaman jadi teks… (rekaman panjang, diproses beberapa bagian)';
+      /* Rekaman lebih dari 50 menit memakai ukuran bita lebih kecil agar tetap di bawah 15 MB. */
+      const sangatPanjang = item.durasi > 50 * 60
+        || (!item.durasi && berkas.size > 12 * 1024 * 1024);
+      const mp3 = await ubahKeMp3(berkas, sangatPanjang ? 16 : 32, 16000);
+      if (!mp3 || !mp3.size) {
+        err.textContent = 'Rekaman panjang tidak bisa disiapkan di HP ini. Tutup aplikasi lain agar memori cukup, lalu tekan tombol ini lagi.';
+        return;
+      }
+      tipe = 'audio/mpeg';
+      const potong = await potongMp3Blob(mp3);
+      if (potong) bagian = potong;
     }
-    const res = await fetch('/api/ai/transkrip', {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/octet-stream',
-        'x-audio-mime': tipe,
-        'x-audio-bahasa': $('#aiBahasaRekaman').value
-      },
-      body: kirim
-    });
-    if (!res.ok) { err.textContent = pesanGalatAi(res.status); return; }
-    const data = await res.json();
-    const teks = String(data.teks || '').trim();
+    const total = bagian.length;
+    const kunci = `${item.id}|${item.durasi || 0}|${berkas.size}|${berkas.lastModified || 0}`;
+    if (!aiSementara || aiSementara.kunci !== kunci || aiSementara.bagian > total) {
+      aiSementara = { kunci, teks: [], bagian: 0 };
+    }
+    for (let k = aiSementara.bagian; k < total; k++) {
+      tombol.textContent = total > 1
+        ? `Mengubah rekaman jadi teks… bagian ${k + 1} dari ${total}`
+        : 'Mengubah rekaman jadi teks…';
+      const res = await fetch('/api/ai/transkrip', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/octet-stream',
+          'x-audio-mime': tipe,
+          'x-audio-bahasa': $('#aiBahasaRekaman').value
+        },
+        body: bagian[k]
+      });
+      let data = null;
+      try { data = await res.json(); } catch (e) { data = null; }
+      if (!res.ok) {
+        let pesan = pesanGalatTranskrip(data, res.status);
+        if (total > 1) {
+          pesan = `Bagian ${k + 1} dari ${total} gagal. ` + pesan;
+          if (k > 0) pesan += ` Bagian ${k > 1 ? '1–' + k : '1'} sudah jadi teks dan disimpan sementara. Tekan tombol ini lagi untuk melanjutkan.`;
+        }
+        err.textContent = pesan;
+        return;
+      }
+      const teksBagian = String((data && data.teks) || '').trim();
+      if (teksBagian) aiSementara.teks.push(teksBagian);
+      aiSementara.bagian = k + 1;
+    }
+    const teks = aiSementara.teks.join(' ').replace(/\s+/g, ' ').trim();
+    aiSementara = null;
     if (!teks) {
       err.textContent = 'Tidak ada suara yang bisa dikenali. Coba rekaman yang lebih jelas.';
       return;
     }
     $('#aiTeks').value = teks;
-    toast('Rekaman sudah jadi teks. Periksa dulu, lalu tekan Jalankan AI.');
+    toast(total > 1
+      ? `Rekaman panjang sudah jadi teks (${total} bagian). Periksa dulu, lalu tekan Jalankan AI.`
+      : 'Rekaman sudah jadi teks. Periksa dulu, lalu tekan Jalankan AI.');
   } catch (e) {
-    err.textContent = pesanGalatAi(0);
+    const pesan = aiSementara && aiSementara.bagian > 0
+      ? 'Koneksi terputus. Bagian yang sudah jadi teks disimpan sementara. Periksa internet lalu tekan tombol ini lagi untuk melanjutkan.'
+      : pesanGalatAi(0);
+    err.textContent = pesan;
   } finally {
     tombol.disabled = false;
     tombol.textContent = label;
