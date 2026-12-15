@@ -11,7 +11,7 @@ const JENIS = ['Rapat', 'Kantor', 'Warga', 'Pribadi', 'Lainnya'];
 const DB_NAMA = 'rekaman-notes';
 const DB_VERSI = 1;
 const TOKO = 'rekaman';
-const VERSI_APLIKASI = '1.7.0';   // ditampilkan di halaman Pengaturan
+const VERSI_APLIKASI = '1.7.1';   // ditampilkan di halaman Pengaturan
 
 const $ = (s, akar = document) => akar.querySelector(s);
 const $$ = (s, akar = document) => Array.from(akar.querySelectorAll(s));
@@ -712,8 +712,6 @@ async function simpanCatatan(ev) {
 
 /* ---------------- Unggah rekaman dari perangkat ---------------- */
 
-const MAKS_UNGGAH = 20 * 1024 * 1024;
-
 /* Baca panjang rekaman dari berkasnya. Kembalikan detik, atau 0 bila tidak terbaca. */
 function durasiBerkasAudio(berkas) {
   return new Promise((selesai) => {
@@ -760,11 +758,6 @@ async function unggahRekaman(berkas) {
     err.textContent = 'Berkas ini bukan rekaman suara. Pilih berkas MP3, M4A, WAV, OGG, atau WEBM.';
     return;
   }
-  if (berkas.size > MAKS_UNGGAH) {
-    err.textContent = 'Rekaman lebih dari 20 MB. Potong dulu rekamannya, lalu unggah lagi.';
-    return;
-  }
-
   const label = tombol.textContent;
   tombol.disabled = true;
   tombol.textContent = 'Membaca rekaman…';

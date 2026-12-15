@@ -30,7 +30,7 @@ Langkah singkat untuk mencoba fitur utama: merekam, menandai lokasi, mengirim ke
 Punya rekaman rapat dari alat perekam atau aplikasi lain? Rekaman itu bisa masuk ke aplikasi.
 
 1. Buka tab **Catatan**, lalu tekan **🎧 Unggah rekaman dari HP**.
-2. Pilih berkas rekaman (MP3, M4A, WAV, OGG, atau WEBM). Batasnya 20 MB per berkas.
+2. Pilih berkas rekaman (MP3, M4A, WAV, OGG, atau WEBM). Tidak ada batas ukuran; rekaman panjang akan diubah ke MP3 lalu ditranskrip bertahap.
 3. Rekaman langsung tersimpan sebagai catatan. Judulnya diambil dari nama berkas — ubah bila perlu.
 4. Buka **✨ Olah dengan AI**, tekan **🎧 Ubah rekaman jadi teks**, lalu **✨ Jalankan AI** dengan pilihan *Susun jadi laporan*.
 
