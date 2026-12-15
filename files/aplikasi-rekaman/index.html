@@ -204,8 +204,18 @@
       <audio id="audioDetail" controls preload="metadata"></audio>
       <div class="pemutar-aksi">
         <button type="button" class="btn btn-ghost" id="btnUnduhAudio">⬇️ Unduh rekaman</button>
+        <button type="button" class="btn btn-ghost" id="btnBuatMp3">🎵 Buat MP3</button>
         <button type="button" class="btn btn-ghost btn-wa" id="btnKirimAudioWA">💬 Kirim rekaman ke WhatsApp</button>
       </div>
+    </div>
+
+    <div class="pemutar" id="kotakArsipCatatan" hidden>
+      <span class="pemutar-info" id="statusArsipCatatan">Belum dikirim ke arsip.</span>
+      <div class="pemutar-aksi">
+        <button type="button" class="btn btn-ghost" id="btnKirimArsip">📤 Kirim ke arsip</button>
+        <button type="button" class="btn btn-ghost" id="btnUnduhArsip" hidden>⬇️ Unduh MP3 dari arsip</button>
+      </div>
+      <p class="form-err" id="errArsip" role="alert"></p>
     </div>
 
     <div class="pemutar" id="kotakAudioLain" hidden>
@@ -336,9 +346,10 @@
       <li><strong>Rekam.</strong> Tekan tombol mikrofon, bicara seperti biasa. Tekan ⏸ untuk jeda dan ⏹ untuk berhenti.</li>
       <li><strong>Simpan jadi catatan.</strong> Setelah berhenti, isi judul, jenis, tempat, dan isi catatan lalu tekan <em>Simpan catatan</em>. Rekaman suara ikut tersimpan.</li>
       <li><strong>Unggah rekaman lama.</strong> Buka tab Catatan, tekan <em>🎧 Unggah rekaman dari HP</em>, lalu pilih berkas rekaman (MP3, M4A, WAV, atau lainnya). Rekaman rapat dari alat perekam bisa dibuatkan laporan dengan cara yang sama.</li>
+      <li><strong>Buat MP3 dan arsip.</strong> Di catatan yang punya rekaman, tekan <em>🎵 Buat MP3</em> untuk mengunduh rekaman sebagai MP3 yang siap ditranskrip. Tekan <em>📤 Kirim ke arsip</em> untuk menyimpan salinan MP3 di arsip server.</li>
       <li><strong>Ubah jadi laporan.</strong> Buka tab Laporan, pilih periode, tekan <em>Buat laporan</em>. Laporan bisa dicetak atau disimpan sebagai PDF.</li>
     </ol>
-    <p class="set-desc">Semua rekaman dan catatan disimpan di HP/laptop ini saja, tidak dikirim ke internet. Agar tidak hilang bila HP rusak atau berganti, buka <strong>⚙️ Pengaturan → Cadangan ke satu berkas</strong> lalu tekan <em>Cadangkan semua catatan &amp; rekaman</em>.</p>
+    <p class="set-desc">Rekaman dan catatan disimpan di HP/laptop ini. Rekaman baru dikirim ke internet bila Anda sendiri menekan <em>Kirim ke arsip</em>, <em>Kirim ke WhatsApp</em>, atau <em>Olah dengan AI</em>. Agar tidak hilang bila HP rusak atau berganti, buka <strong>⚙️ Pengaturan → Cadangan ke satu berkas</strong> lalu tekan <em>Cadangkan semua catatan &amp; rekaman</em>.</p>
     <p class="set-desc">Butuh bantuan menulis? Buka salah satu catatan, lalu buka bagian <strong>✨ Olah dengan AI</strong>. Di sana rekaman bisa diubah menjadi teks, teksnya dirapikan, diterjemahkan, atau disusun menjadi laporan.</p>
   </div>
 </dialog>
@@ -399,6 +410,28 @@
         <input id="fPulihkan" type="file" accept=".json,application/json">
       </label>
       <p class="form-err" id="errCadangan" role="alert"></p>
+    </section>
+
+    <section class="set-section">
+      <h3>Arsip rekaman</h3>
+      <p class="set-desc">Rekaman yang sudah disimpan bisa dikirim ke arsip di server dalam bentuk MP3. Rekaman hanya dikirim saat Anda menekan <strong>📤 Kirim ke arsip</strong> di catatan. Arsip dienkripsi dan hanya bisa dibuka dengan Kode Arsip.</p>
+      <div class="kode-box">
+        <span class="kode-label">Kode Arsip Anda</span>
+        <code id="kodeArsipTampil" class="kode-nilai">••••-••••-••••-••••-••••-••••</code>
+        <div class="kode-aksi">
+          <button type="button" class="btn btn-ghost" id="btnArsipTampil">Tampilkan</button>
+          <button type="button" class="btn btn-ghost" id="btnArsipSalin">Salin</button>
+        </div>
+      </div>
+      <p class="set-desc" id="statusArsip">Memuat isi arsip…</p>
+      <div id="daftarArsip" class="daftar-arsip"></div>
+      <p class="set-desc set-note">Punya Kode Arsip dari HP lain? Buka arsip itu di HP ini:</p>
+      <label class="field">
+        <span>Kode Arsip dari HP lain</span>
+        <input id="fKodeArsip" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX" autocomplete="off" spellcheck="false" autocapitalize="characters">
+      </label>
+      <button type="button" class="btn btn-ghost btn-block" id="btnArsipBuka">Buka arsip dengan kode ini</button>
+      <p class="form-err" id="errArsipKode" role="alert"></p>
     </section>
 
     <section class="set-section">

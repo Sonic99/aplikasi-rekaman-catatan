@@ -34,7 +34,23 @@ Punya rekaman rapat dari alat perekam atau aplikasi lain? Rekaman itu bisa masuk
 3. Rekaman langsung tersimpan sebagai catatan. Judulnya diambil dari nama berkas — ubah bila perlu.
 4. Buka **✨ Olah dengan AI**, tekan **🎧 Ubah rekaman jadi teks**, lalu **✨ Jalankan AI** dengan pilihan *Susun jadi laporan*.
 
-> Rekaman lebih dari 8 menit dipecah otomatis oleh aplikasi, jadi teksnya tetap utuh sampai akhir.
+> Semua rekaman diubah dulu ke MP3 di HP, lalu dipecah otomatis bila lebih dari 8 menit, jadi teksnya tetap utuh sampai akhir.
+
+## 1c. Membuat MP3 dan mengirim ke arsip
+
+**Buat MP3** — untuk mendapat berkas MP3 dari rekaman yang tersimpan (siap diunggah atau ditranskrip):
+
+1. Buka tab **Catatan**, ketuk catatan yang punya rekaman.
+2. Di kotak pemutar suara, tekan **🎵 Buat MP3**.
+3. Aplikasi mengubah rekaman menjadi MP3, lalu mengunduhnya ke folder Unduhan (di iPhone: menu bagikan → *Simpan ke File*).
+
+**Kirim ke arsip** — untuk menyimpan salinan MP3 di arsip server:
+
+1. Di catatan yang sama, tekan **📤 Kirim ke arsip**.
+2. Tunggu sampai muncul tulisan *Sudah di arsip*. Tekan **⬇️ Unduh MP3 dari arsip** untuk mengambil berkasnya lagi.
+3. Daftar rekaman di arsip ada di **⚙️ Pengaturan → Arsip rekaman**, beserta tombol **Unduh MP3** dan **Hapus**.
+
+> Arsip dienkripsi dan hanya bisa dibuka dengan **Kode Arsip** (lihat di **⚙️ Pengaturan → Arsip rekaman**, tekan **Salin**). Simpan kode itu baik-baik. Di HP lain, tempel kode tersebut di kolom **Kode Arsip dari HP lain**, lalu tekan **Buka arsip dengan kode ini**.
 
 ## 2. Menandai lokasi
 

@@ -11,7 +11,7 @@ const JENIS = ['Rapat', 'Kantor', 'Warga', 'Pribadi', 'Lainnya'];
 const DB_NAMA = 'rekaman-notes';
 const DB_VERSI = 1;
 const TOKO = 'rekaman';
-const VERSI_APLIKASI = '1.6.10';   // ditampilkan di halaman Pengaturan
+const VERSI_APLIKASI = '1.7.0';   // ditampilkan di halaman Pengaturan
 
 const $ = (s, akar = document) => akar.querySelector(s);
 const $$ = (s, akar = document) => Array.from(akar.querySelectorAll(s));
@@ -819,6 +819,7 @@ function bukaDetail(id) {
   $('#eCatatan').value = item.catatan || '';
   $('#errDetail').textContent = '';
   perbaruiLokasiDetail(item);
+  perbaruiUIArsipDetail(item);
 
   /* Catatan lama yang baru punya koordinat: lengkapi nama tempatnya sekali. */
   if (item.lokasi && !item.lokasi.nama && !sudahCariNama.has(item.id)) {
@@ -1299,6 +1300,40 @@ function formatWaSiap(mime) {
 function tipeTanpaCodec(mime, cadangan) {
   const dasar = String(mime || '').split(';')[0].trim().toLowerCase();
   return dasar || cadangan;
+}
+
+/* Ubah rekaman menjadi MP3. Berkas yang sudah MP3 dipakai apa adanya, kecuali
+   diminta dikecilkan (untuk transkrip dan arsip rekaman panjang). */
+async function buatMp3Rekaman(berkas, durasi, kecilkan) {
+  const asli = tipeTanpaCodec((berkas && berkas.type) || '', '');
+  const sudahMp3 = asli.includes('mpeg') || asli.includes('mp3');
+  if (!kecilkan) return sudahMp3 ? berkas : ubahKeMp3(berkas, 64);
+  const panjang = Number(durasi) > BATAS_REKAMAN_PANJANG || (!durasi && berkas.size > 4 * 1024 * 1024);
+  if (sudahMp3 && !panjang) return berkas;
+  const sangatPanjang = Number(durasi) > 50 * 60 || (!durasi && berkas.size > 12 * 1024 * 1024);
+  return ubahKeMp3(berkas, sangatPanjang ? 16 : 32, 16000);
+}
+
+/* Simpan berkas ke folder unduhan, atau buka menu bagikan di HP. */
+async function simpanAtauBagikanBerkas(berkas, nama, judul, pesanUnduh) {
+  try {
+    const file = new File([berkas], nama, { type: berkas.type || 'audio/mpeg' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({ files: [file], title: judul || 'Rekaman' });
+      toast('Pilih “Simpan ke File” untuk menyimpan berkas.');
+      return;
+    }
+  } catch (e) {
+    if (e && e.name === 'AbortError') return;
+  }
+  const tautan = document.createElement('a');
+  tautan.href = URL.createObjectURL(berkas);
+  tautan.download = nama;
+  document.body.appendChild(tautan);
+  tautan.click();
+  tautan.remove();
+  setTimeout(() => URL.revokeObjectURL(tautan.href), 4000);
+  toast(pesanUnduh || 'Berkas disimpan di folder unduhan.');
 }
 
 /* Simpan berkas ke folder unduhan HP/laptop. */
@@ -2013,6 +2048,7 @@ async function mulai() {
   renderChips();
   muatSinkronLokal();
   if (sinkron) jadwalSinkron(1500);
+  await siapkanArsipLokal();
 
   // Logo untuk kop laporan (disematkan agar file laporan tetap utuh).
   try {
@@ -2089,7 +2125,17 @@ $('#btnTutupDetail').addEventListener('click', tutupDetail);
 $('#btnBatalDetail').addEventListener('click', tutupDetail);
 $('#btnHapus').addEventListener('click', () => { if (idDetail) hapusCatatan(idDetail); });
 $('#btnUnduhAudio').addEventListener('click', unduhAudio);
+$('#btnBuatMp3').addEventListener('click', buatMp3Detail);
 $('#btnKirimAudioWA').addEventListener('click', kirimAudioWA);
+$('#btnKirimArsip').addEventListener('click', kirimKeArsip);
+$('#btnUnduhArsip').addEventListener('click', unduhDariArsipDetail);
+$('#btnArsipTampil').addEventListener('click', () => {
+  arsipTersembunyi = !arsipTersembunyi;
+  perbaruiUIArsip();
+});
+$('#btnArsipSalin').addEventListener('click', salinKodeArsip);
+$('#btnArsipBuka').addEventListener('click', bukaArsipDenganKode);
+$('#daftarArsip').addEventListener('click', aksiDaftarArsip);
 
 $('#btnTandaiLokasi').addEventListener('click', async () => {
   const item = semua.find((x) => x.id === idDetail);
@@ -2136,6 +2182,8 @@ $('#btnBantuan').addEventListener('click', () => bukaDialog($('#dlgBantuan')));
 $('#btnTutupBantuan').addEventListener('click', () => tutupDialog($('#dlgBantuan')));
 $('#btnSetelan').addEventListener('click', () => {
   perbaruiInfoCadangan();
+  perbaruiUIArsip();
+  muatDaftarArsip();
   bukaDialog($('#dlgSetelan'));
 });
 $('#btnAiBuka').addEventListener('click', () => bukaBagianAi($('#aiIsi').hidden));
@@ -2542,26 +2590,17 @@ async function aiTranskrip() {
   tombol.disabled = true;
   tombol.textContent = 'Mengubah rekaman jadi teks…';
   try {
-    let tipe = berkas.type || item.mime || 'audio/webm';
-    /* Rekaman unggahan kadang panjangnya tidak terbaca (durasi 0).
-       Berkas besar seperti itu juga diubah ke MP3 supaya bisa dipecah. */
-    const panjang = item.durasi > BATAS_REKAMAN_PANJANG
-      || (!item.durasi && berkas.size > 4 * 1024 * 1024);
-    let bagian = [berkas];
-    if (panjang) {
-      tombol.textContent = 'Menyiapkan rekaman panjang…';
-      /* Rekaman lebih dari 50 menit memakai ukuran bita lebih kecil agar tetap di bawah 15 MB. */
-      const sangatPanjang = item.durasi > 50 * 60
-        || (!item.durasi && berkas.size > 12 * 1024 * 1024);
-      const mp3 = await ubahKeMp3(berkas, sangatPanjang ? 16 : 32, 16000);
-      if (!mp3 || !mp3.size) {
-        err.textContent = 'Rekaman panjang tidak bisa disiapkan di HP ini. Tutup aplikasi lain agar memori cukup, lalu tekan tombol ini lagi.';
-        return;
-      }
-      tipe = 'audio/mpeg';
-      const potong = await potongMp3Blob(mp3);
-      if (potong) bagian = potong;
+    /* Semua rekaman diubah dulu ke MP3 supaya pasti bisa ditranskrip.
+       Rekaman panjang ikut dipecah menjadi beberapa bagian utuh. */
+    tombol.textContent = 'Menyiapkan MP3…';
+    const mp3 = await buatMp3Rekaman(berkas, item.durasi, true);
+    if (!mp3 || !mp3.size) {
+      err.textContent = 'Rekaman tidak bisa diubah ke MP3 di HP ini. Tutup aplikasi lain agar memori cukup, lalu tekan tombol ini lagi.';
+      return;
     }
+    const tipe = 'audio/mpeg';
+    const potong = await potongMp3Blob(mp3);
+    const bagian = potong || [mp3];
     const total = bagian.length;
     const kunci = `${item.id}|${item.durasi || 0}|${berkas.size}|${berkas.lastModified || 0}`;
     if (!aiSementara || aiSementara.kunci !== kunci || aiSementara.bagian > total) {
@@ -2879,6 +2918,347 @@ async function pulihkanCadangan(berkas) {
     err.textContent = 'Pemulihan terhenti karena galat. Sebagian catatan mungkin sudah masuk — coba lagi.';
   } finally {
     $('#fPulihkan').value = '';
+  }
+}
+
+/* ---------------- Arsip rekaman di server (MP3 terenkripsi) ---------------- */
+
+const KUNCI_ARSIP = 'rekaman-arsip-v1';
+let arsipKode = '';
+let arsipId = '';
+let arsipTersembunyi = true;
+let arsipDaftar = [];
+
+function simpanArsipLokal() {
+  try { localStorage.setItem(KUNCI_ARSIP, arsipKode); } catch (e) { /* mode privat: abaikan */ }
+}
+
+async function siapkanArsipLokal() {
+  try { arsipKode = localStorage.getItem(KUNCI_ARSIP) || ''; } catch (e) { arsipKode = ''; }
+  if (!arsipKode) {
+    arsipKode = buatKodeBaru();
+    simpanArsipLokal();
+  }
+  try { arsipId = (await kunciSinkron(arsipKode)).id; } catch (e) { arsipId = ''; }
+  perbaruiUIArsip();
+}
+
+function perbaruiUIArsip() {
+  const tampil = $('#kodeArsipTampil');
+  if (!tampil) return;
+  tampil.textContent = arsipTersembunyi ? '••••-••••-••••-••••-••••-••••' : rapikanKode(arsipKode);
+  $('#btnArsipTampil').textContent = arsipTersembunyi ? 'Tampilkan' : 'Sembunyikan';
+}
+
+async function salinKodeArsip() {
+  try {
+    await navigator.clipboard.writeText(rapikanKode(arsipKode));
+    toast('Kode Arsip disalin. Simpan di tempat aman.');
+  } catch (e) {
+    arsipTersembunyi = false;
+    perbaruiUIArsip();
+    toast('Kode ditampilkan. Salin secara manual.');
+  }
+}
+
+async function ambilIndeksArsip() {
+  const { id, kunci } = await kunciSinkron(arsipKode);
+  const res = await fetch(`/api/arsip/${id}/index`, { cache: 'no-store' });
+  if (res.status === 404) return [];
+  if (!res.ok) throw new Error('indeks ' + res.status);
+  const teks = await res.text();
+  if (!teks) return [];
+  const daftar = await dekripsiSinkron(kunci, teks);
+  return daftar.filter((x) => x && typeof x.id === 'string');
+}
+
+async function simpanIndeksArsip(daftar) {
+  const { id, kunci } = await kunciSinkron(arsipKode);
+  const ct = await enkripsiSinkron(kunci, daftar);
+  const res = await fetch(`/api/arsip/${id}/index`, {
+    method: 'PUT',
+    headers: { 'content-type': 'application/octet-stream' },
+    body: ct
+  });
+  if (!res.ok) throw new Error('indeks ' + res.status);
+}
+
+/* Enkripsi isi MP3 dengan kunci dari Kode Arsip, lalu simpan di server. */
+async function unggahArsip(item, mp3) {
+  const { id, kunci } = await kunciSinkron(arsipKode);
+  const data = await mp3.arrayBuffer();
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, kunci, data);
+  const gabung = new Uint8Array(12 + ct.byteLength);
+  gabung.set(iv, 0);
+  gabung.set(new Uint8Array(ct), 12);
+  const res = await fetch(`/api/arsip/${id}/${item.id}`, {
+    method: 'PUT',
+    headers: { 'content-type': 'application/octet-stream' },
+    body: gabung
+  });
+  if (!res.ok) throw new Error('arsip ' + res.status);
+  return id;
+}
+
+async function ambilArsip(noteId) {
+  const { id, kunci } = await kunciSinkron(arsipKode);
+  const res = await fetch(`/api/arsip/${id}/${noteId}`, { cache: 'no-store' });
+  if (!res.ok) throw new Error('arsip ' + res.status);
+  const buf = new Uint8Array(await res.arrayBuffer());
+  if (buf.length < 32) throw new Error('isi');
+  const isi = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: buf.slice(0, 12) }, kunci, buf.slice(12));
+  return new Blob([isi], { type: 'audio/mpeg' });
+}
+
+async function hapusArsipServer(noteId) {
+  const { id } = await kunciSinkron(arsipKode);
+  const res = await fetch(`/api/arsip/${id}/${noteId}`, { method: 'DELETE' });
+  if (!res.ok && res.status !== 404) throw new Error('hapus ' + res.status);
+}
+
+function perbaruiUIArsipDetail(item) {
+  const kotak = $('#kotakArsipCatatan');
+  if (!kotak) return;
+  const adaAudio = !!(item && blobAudio(item));
+  kotak.hidden = !adaAudio;
+  $('#errArsip').textContent = '';
+  if (!adaAudio) return;
+  const status = $('#statusArsipCatatan');
+  const unduh = $('#btnUnduhArsip');
+  const cocok = !!(item.arsip && item.arsip.idArsip && arsipId && item.arsip.idArsip === arsipId);
+  if (cocok) {
+    const ukuran = item.arsip.ukuran ? ` · ± ${Math.max(1, Math.round(item.arsip.ukuran / 1024))} KB` : '';
+    const kapan = item.arsip.waktu
+      ? new Date(item.arsip.waktu).toLocaleString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+      : '—';
+    status.textContent = `Sudah di arsip (${kapan})${ukuran}. Tekan Kirim ke arsip untuk mengirim ulang.`;
+    unduh.hidden = false;
+  } else {
+    status.textContent = 'Belum dikirim ke arsip. Tekan Kirim ke arsip untuk menyimpan MP3 di server.';
+    unduh.hidden = true;
+  }
+}
+
+async function buatMp3Detail() {
+  const item = semua.find((x) => x.id === idDetail);
+  const isi = blobAudio(item);
+  if (!item || !isi) { toast('Catatan ini tidak punya rekaman.'); return; }
+  const tombol = $('#btnBuatMp3');
+  const label = tombol.textContent;
+  tombol.disabled = true;
+  tombol.textContent = 'Membuat MP3…';
+  try {
+    const mp3 = await buatMp3Rekaman(isi, item.durasi, false);
+    if (!mp3 || !mp3.size) { toast('MP3 tidak bisa dibuat di HP ini. Coba lagi.'); return; }
+    const nama = `${slug(item.judul)}-${item.tanggal || 'rekaman'}.mp3`;
+    const kb = Math.max(1, Math.round(mp3.size / 1024));
+    await simpanAtauBagikanBerkas(mp3, nama, item.judul, `MP3 siap (± ${kb} KB) dan disimpan di folder unduhan. Siap diunggah untuk ditranskrip.`);
+  } catch (e) {
+    console.error('mp3', e);
+    toast('MP3 tidak bisa dibuat. Coba lagi.');
+  } finally {
+    tombol.disabled = false;
+    tombol.textContent = label;
+  }
+}
+
+async function kirimKeArsip() {
+  const item = semua.find((x) => x.id === idDetail);
+  const isi = blobAudio(item);
+  const err = $('#errArsip');
+  err.textContent = '';
+  if (!item || !isi) { err.textContent = 'Rekaman catatan ini tidak ada di HP ini.'; return; }
+  const tombol = $('#btnKirimArsip');
+  const label = tombol.textContent;
+  tombol.disabled = true;
+  tombol.textContent = 'Menyiapkan MP3…';
+  try {
+    const mp3 = await buatMp3Rekaman(isi, item.durasi, true);
+    if (!mp3 || !mp3.size) {
+      err.textContent = 'Rekaman tidak bisa diubah ke MP3 di HP ini. Tutup aplikasi lain agar memori cukup, lalu coba lagi.';
+      return;
+    }
+    if (mp3.size > MAKS_AUDIO) {
+      err.textContent = 'Rekaman terlalu besar untuk arsip (maksimal 20 MB).';
+      return;
+    }
+    tombol.textContent = 'Mengirim ke arsip…';
+    const idArsip = await unggahArsip(item, mp3);
+    const entri = {
+      id: item.id,
+      judul: item.judul || '(tanpa judul)',
+      tanggal: item.tanggal || '',
+      jenis: item.jenis || 'Lainnya',
+      durasi: Number(item.durasi) || 0,
+      ukuran: mp3.size,
+      waktu: new Date().toISOString()
+    };
+    let daftar = [];
+    try { daftar = await ambilIndeksArsip(); } catch (e) { daftar = []; }
+    const posisi = daftar.findIndex((x) => x.id === item.id);
+    if (posisi >= 0) daftar[posisi] = entri; else daftar.unshift(entri);
+    try { await simpanIndeksArsip(daftar); } catch (e) { /* daftar arsip bisa diperbarui lagi lain kali */ }
+    item.arsip = { idArsip, waktu: entri.waktu, ukuran: entri.ukuran };
+    await tulisItem(item);
+    await muatData();
+    arsipDaftar = daftar;
+    perbaruiUIArsipDetail(semua.find((x) => x.id === idDetail));
+    renderDaftarArsip();
+    toast('Rekaman sudah dikirim ke arsip.');
+  } catch (e) {
+    console.error('arsip', e);
+    err.textContent = 'Gagal mengirim ke arsip. Periksa koneksi internet lalu coba lagi.';
+  } finally {
+    tombol.disabled = false;
+    tombol.textContent = label;
+  }
+}
+
+async function unduhDariArsipDetail() {
+  const item = semua.find((x) => x.id === idDetail);
+  if (!item) return;
+  const tombol = $('#btnUnduhArsip');
+  const label = tombol.textContent;
+  tombol.disabled = true;
+  tombol.textContent = 'Mengunduh…';
+  try {
+    const mp3 = await ambilArsip(item.id);
+    const nama = `${slug(item.judul)}-${item.tanggal || 'rekaman'}.mp3`;
+    await simpanAtauBagikanBerkas(mp3, nama, item.judul, 'MP3 dari arsip sudah diunduh.');
+  } catch (e) {
+    toast('MP3 dari arsip gagal diunduh. Periksa koneksi lalu coba lagi.');
+  } finally {
+    tombol.disabled = false;
+    tombol.textContent = label;
+  }
+}
+
+function renderDaftarArsip() {
+  const wadah = $('#daftarArsip');
+  const status = $('#statusArsip');
+  if (!wadah || !status) return;
+  if (!arsipDaftar.length) {
+    status.textContent = 'Belum ada rekaman di arsip ini. Buka catatan yang punya rekaman, lalu tekan 📤 Kirim ke arsip.';
+    wadah.innerHTML = '';
+    return;
+  }
+  const total = arsipDaftar.reduce((n, x) => n + (Number(x.ukuran) || 0), 0);
+  status.textContent = `${arsipDaftar.length} rekaman di arsip${total ? ` · ± ${Math.max(1, Math.round(total / 1024))} KB` : ''}.`;
+  wadah.innerHTML = arsipDaftar.map((a) => `<div class="arsip-baris" data-id="${esc(a.id)}">
+    <div class="arsip-info">
+      <strong>${esc(a.judul || '(tanpa judul)')}</strong>
+      <span>${esc(tanggalIndo(a.tanggal))}${a.jenis ? ' · ' + esc(a.jenis) : ''}${a.durasi ? ' · ' + esc(mmss(a.durasi)) : ''}${a.ukuran ? ' · ± ' + Math.max(1, Math.round(a.ukuran / 1024)) + ' KB' : ''}</span>
+    </div>
+    <div class="kode-aksi">
+      <button type="button" class="btn btn-ghost" data-aksi="unduh">⬇️ Unduh MP3</button>
+      <button type="button" class="btn btn-danger-ghost" data-aksi="hapus">Hapus</button>
+    </div>
+  </div>`).join('');
+}
+
+async function muatDaftarArsip() {
+  const status = $('#statusArsip');
+  if (status) status.textContent = 'Memuat isi arsip…';
+  try {
+    arsipDaftar = await ambilIndeksArsip();
+  } catch (e) {
+    arsipDaftar = [];
+    if (status) status.textContent = 'Isi arsip belum bisa dimuat. Periksa koneksi internet lalu buka Pengaturan lagi.';
+    const wadah = $('#daftarArsip');
+    if (wadah) wadah.innerHTML = '';
+    return;
+  }
+  renderDaftarArsip();
+}
+
+async function bukaArsipDenganKode() {
+  const err = $('#errArsipKode');
+  err.textContent = '';
+  const kode = normalKode($('#fKodeArsip').value);
+  if (kode.length !== 24) {
+    err.textContent = 'Kode Arsip terdiri dari 24 huruf/angka (6 kelompok).';
+    return;
+  }
+  const tombol = $('#btnArsipBuka');
+  tombol.disabled = true;
+  tombol.textContent = 'Membuka arsip…';
+  const kodeLama = arsipKode;
+  const idLama = arsipId;
+  try {
+    arsipKode = rapikanKode(kode);
+    const { id, kunci } = await kunciSinkron(arsipKode);
+    let daftar = [];
+    const res = await fetch(`/api/arsip/${id}/index`, { cache: 'no-store' });
+    if (res.status !== 404) {
+      if (!res.ok) throw new Error('indeks ' + res.status);
+      const teks = await res.text();
+      if (teks) daftar = await dekripsiSinkron(kunci, teks);
+    }
+    arsipId = id;
+    arsipDaftar = daftar.filter((x) => x && typeof x.id === 'string');
+    simpanArsipLokal();
+    arsipTersembunyi = true;
+    perbaruiUIArsip();
+    renderDaftarArsip();
+    $('#fKodeArsip').value = '';
+    if (idDetail) perbaruiUIArsipDetail(semua.find((x) => x.id === idDetail));
+    toast(arsipDaftar.length
+      ? `Arsip dibuka: ${arsipDaftar.length} rekaman.`
+      : 'Arsip dibuka. Saat ini belum ada rekaman di dalamnya.');
+  } catch (e) {
+    arsipKode = kodeLama;
+    arsipId = idLama;
+    err.textContent = 'Gagal membuka arsip. Periksa kode dan koneksi internet, lalu coba lagi.';
+  } finally {
+    tombol.disabled = false;
+    tombol.textContent = 'Buka arsip dengan kode ini';
+  }
+}
+
+async function aksiDaftarArsip(ev) {
+  const tombol = ev.target.closest('button[data-aksi]');
+  if (!tombol) return;
+  const baris = tombol.closest('.arsip-baris');
+  const id = baris && baris.dataset.id;
+  const entri = arsipDaftar.find((x) => x.id === id);
+  if (!entri) return;
+  if (tombol.dataset.aksi === 'unduh') {
+    const label = tombol.textContent;
+    tombol.disabled = true;
+    tombol.textContent = 'Mengunduh…';
+    try {
+      const mp3 = await ambilArsip(entri.id);
+      const nama = `${slug(entri.judul)}-${entri.tanggal || 'rekaman'}.mp3`;
+      await simpanAtauBagikanBerkas(mp3, nama, entri.judul, 'MP3 dari arsip sudah diunduh.');
+    } catch (e) {
+      toast('MP3 dari arsip gagal diunduh. Periksa koneksi lalu coba lagi.');
+    } finally {
+      tombol.disabled = false;
+      tombol.textContent = label;
+    }
+    return;
+  }
+  if (tombol.dataset.aksi === 'hapus') {
+    if (!confirm(`Hapus rekaman “${entri.judul || '(tanpa judul)'}” dari arsip? Rekaman di HP tidak ikut terhapus.`)) return;
+    tombol.disabled = true;
+    try {
+      await hapusArsipServer(entri.id);
+      arsipDaftar = arsipDaftar.filter((x) => x.id !== entri.id);
+      await simpanIndeksArsip(arsipDaftar);
+      const lokal = semua.find((x) => x.id === entri.id);
+      if (lokal && lokal.arsip && lokal.arsip.idArsip === arsipId) {
+        delete lokal.arsip;
+        await tulisItem(lokal);
+        await muatData();
+        if (idDetail === lokal.id) perbaruiUIArsipDetail(semua.find((x) => x.id === lokal.id));
+      }
+      renderDaftarArsip();
+      toast('Rekaman dihapus dari arsip.');
+    } catch (e) {
+      tombol.disabled = false;
+      toast('Gagal menghapus dari arsip. Periksa koneksi lalu coba lagi.');
+    }
   }
 }
 

@@ -91,11 +91,8 @@ async function apiVault(request, env) {
   return balas({ error: 'rute' }, 404);
 }
 
-async function apiAudio(request, env, cocok) {
-  const id = cocok[1];
-  const rekamanId = cocok[2];
+async function layaniBerkas(request, env, kunci) {
   if (!env.FILES) return balas({ error: 'penyimpanan' }, 503);
-  const kunci = 'audio/' + id + '/' + rekamanId;
 
   if (request.method === 'PUT') {
     if (!asalSah(request)) return balas({ error: 'asal' }, 403);
@@ -128,6 +125,16 @@ async function apiAudio(request, env, cocok) {
   }
 
   return balas({ error: 'metode' }, 405);
+}
+
+async function apiAudio(request, env, cocok) {
+  return layaniBerkas(request, env, 'audio/' + cocok[1] + '/' + cocok[2]);
+}
+
+/* Repositori arsip rekaman: salinan terenkripsi berformat MP3 disimpan di R2.
+   Hanya pemegang Kode Arsip yang bisa membuka isinya. */
+async function apiArsip(request, env, cocok) {
+  return layaniBerkas(request, env, 'arsip/' + cocok[1] + '/' + cocok[2]);
 }
 
 /* ---------------- AI: uraikan rekaman, terjemah, susun laporan ----------------
@@ -397,6 +404,16 @@ export default {
       if (!cocok) return balas({ error: 'rute' }, 404);
       try {
         return await apiAudio(request, env, cocok);
+      } catch (e) {
+        return balas({ error: 'server' }, 500);
+      }
+    }
+
+    if (url.pathname.indexOf('/api/arsip/') === 0) {
+      const cocok = url.pathname.match(/^\/api\/arsip\/([a-f0-9]{64})\/([A-Za-z0-9-]{1,64})$/);
+      if (!cocok) return balas({ error: 'rute' }, 404);
+      try {
+        return await apiArsip(request, env, cocok);
       } catch (e) {
         return balas({ error: 'server' }, 500);
       }
